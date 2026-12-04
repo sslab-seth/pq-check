@@ -4,14 +4,14 @@
 # points to.
 settings:
   # What the project is for and what is in and out of scope.
-  product_policy: direction.md
-  triage_policy: direction.md
+  product_policy: docs/direction.md
+  triage_policy: docs/direction.md
 
-  # The engineering conventions every change follows (architecture.md is reached from AGENTS.md).
-  plan_policy: engineering.md
-  build_policy: engineering.md
-  review_policy: engineering.md
-  test_policy: engineering.md
+  # The engineering conventions every change follows (docs/architecture.md is reached from AGENTS.md).
+  plan_policy: docs/engineering.md
+  build_policy: docs/engineering.md
+  review_policy: docs/engineering.md
+  test_policy: docs/engineering.md
 
   # No project document of its own; the pack's default applies. (After a change lands, an
   # agent files what the checks noticed that is worth an issue; nothing starts on them until you send one in.)

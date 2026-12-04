@@ -23,4 +23,4 @@ pq-check is a small command-line tool that tells developers and operators whethe
 - Tests never touch the network.
 
 ## Current release
-See `PRD.md`.
+See `docs/PRD.md`.

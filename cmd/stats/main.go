@@ -1,5 +1,5 @@
 // Command stats prints the bet's signal for pq-check (see "The bet" in
-// PRD.md): unique visitors and cloners summed per day since the v0.1 tag, and
+// docs/PRD.md): unique visitors and cloners summed per day since the v0.1 tag, and
 // the current star count. GitHub keeps only 14 days of traffic, so each run
 // merges what it sees into a local history file, replacing each day it saw.
 package main
