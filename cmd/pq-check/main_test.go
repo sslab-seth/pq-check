@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -50,15 +51,70 @@ func table(t *testing.T, results ...probe.Result) string {
 }
 
 func TestVersion(t *testing.T) {
-	var out, errOut bytes.Buffer
-	if code := run([]string{"--version"}, &out, &errOut, noCheck(t)); code != 0 {
-		t.Fatalf("exit code = %d, want 0", code)
+	for _, args := range [][]string{{"--version"}, {"a.com", "--version"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			if code := run(args, &out, &errOut, noCheck(t)); code != 0 {
+				t.Fatalf("exit code = %d, want 0", code)
+			}
+			if errOut.Len() != 0 {
+				t.Fatalf("stderr = %q, want it empty", errOut.String())
+			}
+			if want := "pq-check " + version + "\n"; out.String() != want {
+				t.Fatalf("output = %q, want %q", out.String(), want)
+			}
+		})
 	}
-	if errOut.Len() != 0 {
-		t.Fatalf("stderr = %q, want it empty", errOut.String())
+}
+
+func TestHelp(t *testing.T) {
+	for _, args := range [][]string{{"--help"}, {"-h"}, {"a.com", "--help"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			if code := run(args, &out, &errOut, noCheck(t)); code != 0 {
+				t.Fatalf("exit code = %d, want 0", code)
+			}
+			if errOut.Len() != 0 {
+				t.Fatalf("stderr = %q, want it empty", errOut.String())
+			}
+			for _, want := range []string{usage, "--file", "--format", "--fail-on-classical", "--version"} {
+				if !strings.Contains(out.String(), want) {
+					t.Fatalf("output:\n%s\nwant it to mention %q", out.String(), want)
+				}
+			}
+		})
 	}
-	if !strings.HasPrefix(out.String(), "pq-check ") {
-		t.Fatalf("output = %q, want it to start with %q", out.String(), "pq-check ")
+}
+
+type failWriter struct{}
+
+func (failWriter) Write([]byte) (int, error) { return 0, errors.New("write failed") }
+
+// TestWriteFailure checks that a failure to write the results exits 3, even
+// when --fail-on-classical would otherwise exit 1.
+func TestWriteFailure(t *testing.T) {
+	tests := []struct {
+		name   string
+		args   []string
+		status probe.Status
+	}{
+		{"table", []string{"a.com"}, probe.StatusPQ},
+		{"classical with flag", []string{"--fail-on-classical", "a.com"}, probe.StatusClassical},
+		{"json", []string{"--format", "json", "a.com"}, probe.StatusPQ},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			check := func(_ context.Context, domain string) probe.Result {
+				return probe.Result{Domain: domain, Status: tt.status}
+			}
+			var errOut bytes.Buffer
+			if code := run(tt.args, failWriter{}, &errOut, check); code != 3 {
+				t.Fatalf("exit code = %d, want 3", code)
+			}
+			if !strings.Contains(errOut.String(), "write failed") {
+				t.Fatalf("stderr = %q, want it to mention %q", errOut.String(), "write failed")
+			}
+		})
 	}
 }
 

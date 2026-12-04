@@ -6,17 +6,20 @@
 // the domain, the result (pq, classical or error), the negotiated group, the
 // TLS version, the certificate's signature algorithm, or why the check failed.
 // With --fail-on-classical it exits 1 when any domain is classical or error,
-// after printing the full output.
+// after printing the full output. --help lists the flags and --version prints
+// the version; both exit 0.
 package main
 
 import (
 	"bufio"
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"strings"
+	"text/tabwriter"
 
 	"github.com/sslab-seth/pq-check/internal/probe"
 	"github.com/sslab-seth/pq-check/internal/report"
@@ -35,15 +38,11 @@ func main() {
 
 // run is the testable entry point: it checks the domains named by args with
 // check and returns the process exit code. Results exit 0, or 1 with
-// --fail-on-classical when any result is not pq; a write failure exits 1; bad
-// input (unknown flag or format, unreadable file, no domains) exits 2. Results
-// and --version go to stdout; the usage line and every message go to stderr.
+// --fail-on-classical when any result is not pq; bad input (unknown flag or
+// format, unreadable file, no domains) exits 2; a failure to write the results
+// exits 3. --help and --version exit 0. Results, --help and --version go to
+// stdout; the usage line and every message about a failure go to stderr.
 func run(args []string, stdout, stderr io.Writer, check runner.CheckFunc) int {
-	if len(args) == 1 && args[0] == "--version" {
-		fmt.Fprintf(stdout, "pq-check %s\n", version)
-		return 0
-	}
-
 	fs := flag.NewFlagSet("pq-check", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	var files []string
@@ -51,13 +50,18 @@ func run(args []string, stdout, stderr io.Writer, check runner.CheckFunc) int {
 		files = append(files, path)
 		return nil
 	})
-	format := fs.String("format", report.DefaultFormat, "output `format`")
-	failOnClassical := fs.Bool("fail-on-classical", false, "exit 1 when any domain is not pq")
+	format := fs.String("format", report.DefaultFormat, "output `format`: table, json or md (default "+report.DefaultFormat+")")
+	failOnClassical := fs.Bool("fail-on-classical", false, "exit 1 when any domain is classical or error")
+	showVersion := fs.Bool("version", false, "print the version and exit")
 	// flag stops at the first non-flag argument, so parse again after each
 	// domain to allow flags after domains.
 	var domains []string
 	for {
 		if err := fs.Parse(args); err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				printHelp(stdout, fs)
+				return 0
+			}
 			fmt.Fprintln(stderr, usage)
 			return 2
 		}
@@ -66,6 +70,10 @@ func run(args []string, stdout, stderr io.Writer, check runner.CheckFunc) int {
 		}
 		domains = append(domains, fs.Arg(0))
 		args = fs.Args()[1:]
+	}
+	if *showVersion {
+		fmt.Fprintf(stdout, "pq-check %s\n", version)
+		return 0
 	}
 
 	write, err := report.Lookup(*format)
@@ -94,7 +102,7 @@ func run(args []string, stdout, stderr io.Writer, check runner.CheckFunc) int {
 	results := runner.Run(context.Background(), domains, runner.DefaultLimit, check)
 	if err := write(stdout, results); err != nil {
 		fmt.Fprintf(stderr, "pq-check: %v\n", err)
-		return 1
+		return 3
 	}
 	if *failOnClassical {
 		for _, r := range results {
@@ -104,6 +112,20 @@ func run(args []string, stdout, stderr io.Writer, check runner.CheckFunc) int {
 		}
 	}
 	return 0
+}
+
+// printHelp writes the usage line and one line per flag registered on fs.
+func printHelp(w io.Writer, fs *flag.FlagSet) {
+	fmt.Fprintf(w, "%s\n\nReports whether each domain negotiates post-quantum (hybrid ML-KEM) TLS key exchange.\n\nflags:\n", usage)
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	fs.VisitAll(func(f *flag.Flag) {
+		value, desc := flag.UnquoteUsage(f)
+		if value != "" {
+			value = " " + value
+		}
+		fmt.Fprintf(tw, "  --%s%s\t%s\n", f.Name, value, desc)
+	})
+	tw.Flush()
 }
 
 // readDomains reads one domain per line from path. Surrounding whitespace and a
