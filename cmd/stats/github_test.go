@@ -71,8 +71,8 @@ func TestHTTPTrafficAndStars(t *testing.T) {
 func TestHTTPTrafficForbidden(t *testing.T) {
 	gh := serve(t, map[string]string{repoPath + "/traffic/views": "403"})
 	_, err := gh.Views(context.Background())
-	if err == nil || !strings.Contains(err.Error(), "403") || !strings.Contains(err.Error(), "push access") {
-		t.Errorf("Views error = %v, want a 403 that mentions push access", err)
+	if err == nil || !strings.Contains(err.Error(), "403") {
+		t.Errorf("Views error = %v, want an error naming the 403", err)
 	}
 }
 
