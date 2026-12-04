@@ -1,6 +1,6 @@
 # pq-check: is your site post-quantum yet?
 
-> **Release:** first release (v0.1) · **Kind:** CLI · **Owner:** sslab-seth
+> **Release:** first release (v0.1.0) · **Kind:** CLI · **Owner:** sslab-seth
 
 ## Problem
 
@@ -26,11 +26,11 @@ A bulk, scriptable, honest check fills the gap between "one site in a browser" a
 
 ## The bet
 
-- **Hypothesis:** If the owner publishes pq-check v0.1 while the news is fresh, people will find and look at it, because it answers this week's question for more than one site at a time.
-- **Signal:** visitors and stars on the public repository, counted from the v0.1 tag.
+- **Hypothesis:** If the owner publishes pq-check v0.1.0 while the news is fresh, people will find and look at it, because it answers this week's question for more than one site at a time.
+- **Signal:** visitors and stars on the public repository, counted from the v0.1.0 tag.
 - **Command:** `go run ./cmd/stats` prints one line, `since <tag date>: visitors=<n> cloners=<n> stars=<n> days_recorded=<d>`, where `visitors` and `cloners` are sums of GitHub's daily unique counts (a person on two days counts twice). GitHub keeps only 14 days of traffic, so each run saves what it saw and adds it to earlier runs. With no token or no history it prints the same line with zeros and says how to turn it on. Phase 1 builds this command.
 - **Threshold:** `visitors` at least 50 and `stars` at least 5.
-- **Window:** 30 days, starting the day v0.1 is tagged.
+- **Window:** 30 days, starting the day v0.1.0 is tagged.
 - **Wrong if:** `visitors` is under 10 at the end of the window. That means it was built but never shown to anyone.
 - **Stretch (tracked by the owner, not by the command):** the owner shares the repository directly in at least 5 messages or applications within the window.
 
@@ -40,7 +40,7 @@ A bulk, scriptable, honest check fills the gap between "one site in a browser" a
 - A file of domains is checked in one run, with output as a table, JSON or Markdown.
 - An opt-in flag makes the run fail when any domain is classical-only, so it can gate CI.
 - A README states plainly what the tool measures, how it differs from existing checkers, and its limitations.
-- v0.1 is tagged with downloadable binaries for Linux, macOS and Windows.
+- v0.1.0 is tagged with downloadable binaries for Linux, macOS and Windows.
 - Optionally, an AI assistant can run the same checks through an MCP server.
 
 ## Invariants
@@ -58,7 +58,7 @@ A bulk, scriptable, honest check fills the gap between "one site in a browser" a
 - [ ] A file of 100 domains is checked in one run, with at most 10 handshakes at a time, and the output is valid JSON with `--format json` and a Markdown table with `--format md`.
 - [ ] With `--fail-on-classical`, the exit code is non-zero when any domain is classical-only or errors, and zero when all are post-quantum.
 - [ ] The README explains what is measured, how the tool differs from single-site checkers, and its limitations, and contains no em dashes.
-- [ ] Pushing the v0.1 tag publishes binaries for Linux, macOS and Windows.
+- [ ] Pushing the v0.1.0 tag publishes binaries for Linux, macOS and Windows.
 - [ ] One command runs every test, and CI runs it on every pull request.
 
 ## Phases
@@ -86,15 +86,15 @@ The factory files one phase at a time. Each phase leaves the tool working.
   - [ ] `--fail-on-classical` exits non-zero when any domain is classical or errors, and zero when all are post-quantum; without the flag the exit code is zero unless the input can't be read.
 - **Before Phase 3 is filed:** Phase 2 is merged, and an offline test with a mixed list of local servers produces the expected JSON and exit codes.
 
-### Phase 3: Release v0.1
+### Phase 3: Release v0.1.0
 
 - **Proves:** someone who isn't the owner can install it, understand what it measures, and trust it.
-- **Outcome:** an honest README (what it measures, install, usage, how it differs from existing checkers, limitations, MIT license), downloadable binaries built when a version tag is pushed, and v0.1 tagged.
+- **Outcome:** an honest README (what it measures, install, usage, how it differs from existing checkers, limitations, MIT license), downloadable binaries built when a version tag is pushed, and v0.1.0 tagged.
 - **Acceptance:**
   - [ ] The README covers what is measured, install, usage with examples of all three formats, the difference from single-site checkers, and a limitations section (the result reflects what this client offered; servers may answer other clients differently; certificate signatures are informational only). It contains no em dashes.
   - [ ] Pushing a `v*` tag builds and attaches binaries for Linux, macOS and Windows to a GitHub release.
   - [ ] The README's install steps work on a clean machine with only Go installed, and with only a downloaded binary.
-- **Before Phase 4 is filed:** Phase 3 is merged, v0.1 is tagged, and its release shows the three binaries.
+- **Before Phase 4 is filed:** Phase 3 is merged, v0.1.0 is tagged, and its release shows the three binaries.
 
 ### Phase 4: Ask your AI assistant (optional)
 
@@ -104,7 +104,7 @@ The factory files one phase at a time. Each phase leaves the tool working.
   - [ ] Started in MCP mode, the tool lists the two tools, and each returns the same fields as `--format json`.
   - [ ] The same politeness limits apply: at most 10 handshakes at a time, the same timeout.
   - [ ] An offline test drives both tools against local TLS servers.
-- **Before the bet's window starts:** the window starts at the v0.1 tag (end of Phase 3); Phase 4 may ship as v0.2 inside the window.
+- **Before the bet's window starts:** the window starts at the v0.1.0 tag (end of Phase 3); Phase 4 may ship as v0.2 inside the window.
 
 ## Non-goals
 
@@ -117,6 +117,6 @@ The factory files one phase at a time. Each phase leaves the tool working.
 
 ## Open questions
 
-- [ ] Pinning the repository on github.com/sslab-seth and adding it to the profile README's featured table are done by the owner after v0.1, outside the factory.
+- [ ] Pinning the repository on github.com/sslab-seth and adding it to the profile README's featured table are done by the owner after v0.1.0, outside the factory.
 
-Decided (2026-12-04): the stats command keeps its history in a local, uncommitted file on the owner's machine; 10 handshakes at a time and a 10-second timeout are the politeness defaults; the MCP server is optional Phase 4 and may ship as v0.2, keeping v0.1 inside the ~6-hour time box.
+Decided (2026-12-04): the stats command keeps its history in a local, uncommitted file on the owner's machine; 10 handshakes at a time and a 10-second timeout are the politeness defaults; the MCP server is optional Phase 4 and may ship as v0.2, keeping v0.1.0 inside the ~6-hour time box.
