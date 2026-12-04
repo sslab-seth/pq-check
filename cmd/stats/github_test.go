@@ -17,12 +17,12 @@ const (
 	clonesJSON = `{"count":5,"uniques":2,"clones":[
 		{"timestamp":"2026-12-04T00:00:00Z","count":5,"uniques":2}]}`
 	repoJSON   = `{"id":1,"full_name":"sslab-seth/pq-check","created_at":"2026-12-03T22:15:00-05:00","stargazers_count":7,"watchers_count":7}`
-	refCommit  = `{"ref":"refs/tags/v0.1","object":{"type":"commit","sha":"c0ffee"}}`
-	refTag     = `{"ref":"refs/tags/v0.1","object":{"type":"tag","sha":"7a9"}}`
+	refCommit  = `{"ref":"refs/tags/v0.1.0","object":{"type":"commit","sha":"c0ffee"}}`
+	refTag     = `{"ref":"refs/tags/v0.1.0","object":{"type":"tag","sha":"7a9"}}`
 	commitJSON = `{"sha":"c0ffee","author":{"date":"2026-12-01T10:00:00Z"},"committer":{"date":"2026-12-05T23:30:00-05:00"}}`
-	tagObjJSON = `{"sha":"7a9","tag":"v0.1","tagger":{"name":"o","date":"2026-12-06T09:00:00Z"},"object":{"type":"commit","sha":"c0ffee"}}`
+	tagObjJSON = `{"sha":"7a9","tag":"v0.1.0","tagger":{"name":"o","date":"2026-12-06T09:00:00Z"},"object":{"type":"commit","sha":"c0ffee"}}`
 	repoPath   = "/repos/sslab-seth/pq-check"
-	tagRefPath = repoPath + "/git/ref/tags/v0.1"
+	tagRefPath = repoPath + "/git/ref/tags/v0.1.0"
 )
 
 // serve starts a local GitHub stand-in answering each path with its body; a
@@ -93,7 +93,7 @@ func TestHTTPTagDate(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			date, ok, err := serve(t, tt.routes).TagDate(context.Background(), "v0.1")
+			date, ok, err := serve(t, tt.routes).TagDate(context.Background(), "v0.1.0")
 			if err != nil || date != tt.date || ok != tt.ok {
 				t.Errorf("TagDate = %q, %v, %v; want %q, %v, nil", date, ok, err, tt.date, tt.ok)
 			}

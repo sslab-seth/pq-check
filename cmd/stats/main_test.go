@@ -23,7 +23,7 @@ func (f *fakeGitHub) Views(context.Context) ([]Day, error)   { return f.views, f
 func (f *fakeGitHub) Clones(context.Context) ([]Day, error)  { return f.clones, nil }
 func (f *fakeGitHub) Repo(context.Context) (RepoInfo, error) { return f.repo, nil }
 func (f *fakeGitHub) TagDate(_ context.Context, tag string) (string, bool, error) {
-	// The v0.1 release is tagged v0.1.0: Go module versions are full semver.
+	// The release is tagged v0.1.0: Go module versions are full semver.
 	if tag != "v0.1.0" {
 		return "", false, errors.New("unexpected tag " + tag)
 	}

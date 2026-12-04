@@ -1,5 +1,5 @@
 // Command stats prints the bet's signal for pq-check (see "The bet" in
-// docs/PRD.md): unique visitors and cloners summed per day since the v0.1 tag, and
+// docs/PRD.md): unique visitors and cloners summed per day since the v0.1.0 tag, and
 // the current star count. GitHub keeps only 14 days of traffic, so each run
 // merges what it sees into a local history file, replacing each day it saw.
 package main
@@ -14,8 +14,7 @@ import (
 
 const (
 	repo = "sslab-seth/pq-check"
-	// betTag is the v0.1 release's tag. Go module versions are full semver,
-	// so the release is tagged v0.1.0.
+	// betTag is the v0.1.0 release's tag (Go module versions are full semver).
 	betTag = "v0.1.0"
 	howTo  = "stats: to record traffic, set GITHUB_TOKEN to a token with push access to " + repo +
 		" and run this at least every 14 days; each run adds GitHub's daily counts to data/traffic-history.json"
