@@ -28,8 +28,9 @@ import (
 )
 
 // version is set at link time by release builds with
-// -ldflags "-X main.version=<tag>" and left empty otherwise. It must stay an
-// uninitialised string var for -X to work; --version prints currentVersion.
+// -ldflags "-X main.version=<tag>". Leave it empty by default: chooseVersion
+// reads "" as "no -X given", so a default here would hide the build-info
+// version. --version prints currentVersion.
 var version string
 
 // devVersion is what --version prints when nothing names a version.
