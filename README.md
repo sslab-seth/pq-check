@@ -18,7 +18,7 @@ It reports what it measured and nothing more. It never claims a site is secure, 
 go install github.com/sslab-seth/pq-check/cmd/pq-check@latest
 ```
 
-This needs Go 1.27.4 or newer (the version `go.mod` names; a newer Go downloads that toolchain itself).
+This needs Go 1.26 or newer.
 
 Or download a prebuilt binary for Linux, macOS or Windows from the [GitHub Releases page](https://github.com/sslab-seth/pq-check/releases).
 
