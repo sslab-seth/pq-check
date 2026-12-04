@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"strings"
 	"time"
 )
 
@@ -61,12 +62,21 @@ func (o Options) timeout() time.Duration {
 	return o.Timeout
 }
 
-// Check performs one TLS handshake to domain, with SNI set to domain and the
-// client's default key-share preferences (which offer the hybrid ML-KEM
-// groups), and reports the group the server chose. It makes one attempt and
-// never retries. The certificate is verified, so a result describes a server
-// that proved it is domain.
-func Check(ctx context.Context, domain string, opts Options) Result {
+// Check performs one TLS handshake to the domain named by input, with SNI set
+// to that domain and the client's default key-share preferences (which offer
+// the hybrid ML-KEM groups), and reports the group the server chose. It makes
+// one attempt and never retries. The certificate is verified, so a result
+// describes a server that proved it is the domain.
+//
+// input is a domain or a pasted URL holding one: a leading http:// or https://, a
+// trailing path and a :443 port are dropped, and the result reports the bare
+// domain. Input that is still not a domain is an error result, made without
+// dialing.
+func Check(ctx context.Context, input string, opts Options) Result {
+	domain, err := host(input)
+	if err != nil {
+		return Result{Domain: input, Status: StatusError, Reason: err.Error()}
+	}
 	timeout := opts.timeout()
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -101,4 +111,31 @@ func Check(ctx context.Context, domain string, opts Options) Result {
 		r.SignatureAlgorithm = state.PeerCertificates[0].SignatureAlgorithm.String()
 	}
 	return r
+}
+
+// host turns a domain, or a URL pasted from a browser, into the bare domain:
+// it drops a leading http:// or https://, anything from the first /, ? or #,
+// and a :443 port. What is left may hold only ASCII letters, digits, -, . and
+// _; deeper checks are left to DNS and the handshake.
+func host(input string) (string, error) {
+	h := strings.TrimSpace(input)
+	for _, scheme := range []string{"https://", "http://"} {
+		if len(h) >= len(scheme) && strings.EqualFold(h[:len(scheme)], scheme) {
+			h = h[len(scheme):]
+			break
+		}
+	}
+	if i := strings.IndexAny(h, "/?#"); i >= 0 {
+		h = h[:i]
+	}
+	h = strings.TrimSuffix(h, ":443")
+	if h == "" || strings.ContainsFunc(h, notHostChar) {
+		return "", fmt.Errorf("not a domain: %s", input)
+	}
+	return h, nil
+}
+
+// notHostChar reports whether r cannot appear in a host name.
+func notHostChar(r rune) bool {
+	return !('a' <= r && r <= 'z' || 'A' <= r && r <= 'Z' || '0' <= r && r <= '9' || r == '-' || r == '.' || r == '_')
 }
