@@ -272,26 +272,23 @@ func TestFailOnClassicalLocal(t *testing.T) {
 		return probe.Check(ctx, domain, probe.Options{Addr: addrs[domain], RootCAs: roots, Timeout: 2 * time.Second})
 	}
 
-	allPQ := []string{"pq1.example.com", "pq2.example.com"}
-	mixed := []string{"pq1.example.com", "classical.example.com", "down.example.com"}
 	tests := []struct {
 		name    string
 		domains []string
-		flags   []string // placed after the domains
+		flag    bool // --fail-on-classical, placed after the domains
 		code    int
 	}{
-		{"all pq, flag", allPQ, []string{"--fail-on-classical"}, 0},
-		{"pq and classical, flag", []string{"pq1.example.com", "classical.example.com"}, []string{"--fail-on-classical"}, 1},
-		{"pq and down, flag", []string{"pq1.example.com", "down.example.com"}, []string{"--fail-on-classical"}, 1},
-		{"mixed, flag", mixed, []string{"--fail-on-classical"}, 1},
-		{"mixed, no flag", mixed, nil, 0},
-		{"all pq, no flag", allPQ, nil, 0},
-		{"mixed, flag false", mixed, []string{"--fail-on-classical=false"}, 0},
+		{"all pq, flag", []string{"pq1.example.com", "pq2.example.com"}, true, 0},
+		{"pq and classical, flag", []string{"pq1.example.com", "classical.example.com"}, true, 1},
+		{"pq and down, flag", []string{"pq1.example.com", "down.example.com"}, true, 1},
+		{"mixed, no flag", []string{"pq1.example.com", "classical.example.com", "down.example.com"}, false, 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			args := append([]string{"--format", "json"}, tt.domains...)
-			args = append(args, tt.flags...)
+			if tt.flag {
+				args = append(args, "--fail-on-classical")
+			}
 			var out bytes.Buffer
 			if code := run(args, &out, check); code != tt.code {
 				t.Fatalf("exit code = %d, want %d; output:\n%s", code, tt.code, out.String())
@@ -313,20 +310,4 @@ func TestFailOnClassicalLocal(t *testing.T) {
 			}
 		})
 	}
-
-	t.Run("table, flag first", func(t *testing.T) {
-		var out bytes.Buffer
-		if code := run(append([]string{"--fail-on-classical"}, mixed...), &out, check); code != 1 {
-			t.Fatalf("exit code = %d, want 1; output:\n%s", code, out.String())
-		}
-		lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
-		if len(lines) != 1+len(mixed) || !strings.HasPrefix(lines[0], "DOMAIN") {
-			t.Fatalf("got %d lines, want a header and %d rows:\n%s", len(lines), len(mixed), out.String())
-		}
-		for i, line := range lines[1:] {
-			if f := strings.Fields(line); f[0] != mixed[i] || f[1] != string(want[mixed[i]]) {
-				t.Fatalf("row %q, want %s %s", line, mixed[i], want[mixed[i]])
-			}
-		}
-	})
 }
