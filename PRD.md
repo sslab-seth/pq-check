@@ -117,7 +117,6 @@ The factory files one phase at a time. Each phase leaves the tool working.
 
 ## Open questions
 
-- [ ] Confirm: the stats command keeps its history in a local, uncommitted file on the owner's machine.
-- [ ] Confirm: 10 handshakes at a time and a 10-second timeout are the politeness defaults.
-- [ ] Confirm: the MCP server is optional Phase 4 and may ship as v0.2, keeping v0.1 inside the spec's ~6-hour time box.
 - [ ] Pinning the repository on github.com/sslab-seth and adding it to the profile README's featured table are done by the owner after v0.1, outside the factory.
+
+Decided (2026-12-04): the stats command keeps its history in a local, uncommitted file on the owner's machine; 10 handshakes at a time and a 10-second timeout are the politeness defaults; the MCP server is optional Phase 4 and may ship as v0.2, keeping v0.1 inside the ~6-hour time box.
