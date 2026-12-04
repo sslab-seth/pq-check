@@ -140,7 +140,7 @@ pq-check --file domains.txt --format md --fail-on-classical >> "$GITHUB_STEP_SUM
 | `0` | The run completed. Without `--fail-on-classical` this holds for any mix of results; with it, every domain was `pq`. |
 | `1` | With `--fail-on-classical`, at least one domain was `classical` or `error`. |
 | `2` | The input can't be used: an unknown flag or format, an unreadable `--file`, a file with no domains, or no domains at all. It prints a message to stderr and makes no handshakes. |
-| `3` | The results could not be written, for example because the disk is full. It prints a message to stderr. |
+| `3` | The output (results, `--help` or `--version`) could not be written, for example because the disk is full. It prints a message to stderr. |
 
 If stdout is a pipe whose reader goes away (for example `| head`), the process ends the usual Unix way (SIGPIPE, exit 141 on Linux and macOS).
 

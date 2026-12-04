@@ -131,7 +131,7 @@ type failWriter struct{}
 
 func (failWriter) Write([]byte) (int, error) { return 0, errors.New("write failed") }
 
-// TestWriteFailure checks that a failure to write the results exits 3, even
+// TestWriteFailure checks that a failure to write the output exits 3, even
 // when --fail-on-classical would otherwise exit 1.
 func TestWriteFailure(t *testing.T) {
 	tests := []struct {
@@ -142,6 +142,8 @@ func TestWriteFailure(t *testing.T) {
 		{"table", []string{"a.com"}, probe.StatusPQ},
 		{"classical with flag", []string{"--fail-on-classical", "a.com"}, probe.StatusClassical},
 		{"json", []string{"--format", "json", "a.com"}, probe.StatusPQ},
+		{"help", []string{"--help"}, probe.StatusPQ},
+		{"version", []string{"--version"}, probe.StatusPQ},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -198,7 +200,6 @@ func TestBadInput(t *testing.T) {
 		want string
 	}{
 		{"no arguments", nil, usage},
-		{"unknown flag", []string{"--bogus", "a.com"}, usage},
 		{"format without a value", []string{"a.com", "--format"}, usage},
 		{"unknown format", []string{"--format", "xml", "a.com"}, `unknown format "xml" (want table, json or md)`},
 		{"file without a path", []string{"a.com", "--file"}, usage},
@@ -222,6 +223,21 @@ func TestBadInput(t *testing.T) {
 				t.Fatalf("stdout = %q, want it empty", out.String())
 			}
 		})
+	}
+}
+
+// TestUnknownFlag checks the whole stderr for an unknown flag: the flag named,
+// then the usage line. It also pins unknownFlagPrefix to Go's flag message.
+func TestUnknownFlag(t *testing.T) {
+	var out, errOut bytes.Buffer
+	if code := run([]string{"a.com", "--bogus"}, &out, &errOut, noCheck(t)); code != 2 {
+		t.Fatalf("exit code = %d, want 2", code)
+	}
+	if want := "pq-check: unknown flag: --bogus\n" + usage + "\n"; errOut.String() != want {
+		t.Fatalf("stderr = %q, want %q", errOut.String(), want)
+	}
+	if out.Len() != 0 {
+		t.Fatalf("stdout = %q, want it empty", out.String())
 	}
 }
 
