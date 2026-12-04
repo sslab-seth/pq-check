@@ -97,7 +97,9 @@ func TestBadInput(t *testing.T) {
 		want string
 	}{
 		{"no arguments", nil, usage},
-		{"unknown flag", []string{"--format"}, usage},
+		{"unknown flag", []string{"--bogus", "a.com"}, usage},
+		{"format without a value", []string{"a.com", "--format"}, usage},
+		{"unknown format", []string{"--format", "xml", "a.com"}, `unknown format "xml" (want table, json or md)`},
 		{"file without a path", []string{"a.com", "--file"}, usage},
 		{"unreadable file", []string{"--file", missing}, missing},
 		{"file with no domains", []string{"--file", empty}, "no domains in " + empty},
@@ -184,5 +186,44 @@ func TestHundredDomainsLocal(t *testing.T) {
 		if want := []string{domains[i], "pq", "X25519MLKEM768", "TLS", "1.3", "SHA256-RSA", "-"}; !slices.Equal(f, want) {
 			t.Fatalf("row %q, want fields %q", line, want)
 		}
+	}
+}
+
+func TestFormats(t *testing.T) {
+	domains := []string{"pq.example.com", "classical.example.com", "down.example.com"}
+	results := map[string]probe.Result{
+		"pq.example.com":        {Domain: "pq.example.com", Status: probe.StatusPQ, Group: "X25519MLKEM768", Version: "TLS 1.3", SignatureAlgorithm: "SHA256-RSA"},
+		"classical.example.com": {Domain: "classical.example.com", Status: probe.StatusClassical, Group: "X25519", Version: "TLS 1.2", SignatureAlgorithm: "ECDSA-SHA384"},
+		"down.example.com":      {Domain: "down.example.com", Status: probe.StatusError, Reason: "timed out after 10s"},
+	}
+	check := func(_ context.Context, domain string) probe.Result { return results[domain] }
+	var want []probe.Result
+	for _, d := range domains {
+		want = append(want, results[d])
+	}
+	tests := []struct {
+		name   string
+		args   []string
+		writer report.Writer
+	}{
+		{"default", domains, report.Table},
+		{"table", append([]string{"--format", "table"}, domains...), report.Table},
+		{"json", append([]string{"--format", "json"}, domains...), report.JSON},
+		{"json after domains", append(slices.Clone(domains), "--format", "json"), report.JSON},
+		{"md between domains", []string{domains[0], "--format=md", domains[1], domains[2]}, report.Markdown},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var out, expected bytes.Buffer
+			if code := run(tt.args, &out, check); code != 0 {
+				t.Fatalf("exit code = %d, want 0; output:\n%s", code, out.String())
+			}
+			if err := tt.writer(&expected, want); err != nil {
+				t.Fatal(err)
+			}
+			if out.String() != expected.String() {
+				t.Fatalf("output:\n%s\nwant:\n%s", out.String(), expected.String())
+			}
+		})
 	}
 }

@@ -33,13 +33,17 @@ var hybridMLKEM = map[tls.CurveID]bool{
 }
 
 // Result is what one handshake measured.
+//
+// The JSON names are the output contract shared by --format json and the MCP
+// tools: every key is always present ("" when there is no value), names never
+// change once released, and fields are only ever added.
 type Result struct {
-	Domain             string
-	Status             Status
-	Group              string // negotiated key-exchange group, e.g. "X25519MLKEM768"; empty on error
-	Version            string // e.g. "TLS 1.3"; empty on error
-	SignatureAlgorithm string // leaf certificate signature algorithm, e.g. "SHA256-RSA"; informational only; empty on error
-	Reason             string // why the check failed; set only when Status is StatusError
+	Domain             string `json:"domain"`
+	Status             Status `json:"result"`
+	Group              string `json:"group"`                    // negotiated key-exchange group, e.g. "X25519MLKEM768"; empty on error
+	Version            string `json:"tls_version"`              // e.g. "TLS 1.3"; empty on error
+	SignatureAlgorithm string `json:"cert_signature_algorithm"` // leaf certificate signature algorithm, e.g. "SHA256-RSA"; informational only; empty on error
+	Reason             string `json:"reason"`                   // why the check failed; set only when Status is StatusError
 }
 
 // Options adjusts a check. The zero value checks <domain>:443 against the

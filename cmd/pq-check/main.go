@@ -1,7 +1,8 @@
 // Command pq-check reports whether domains negotiate post-quantum (hybrid
 // ML-KEM) TLS key exchange. It takes domains as arguments and/or from a file
 // (--file, one per line), performs one TLS handshake to <domain>:443 for each,
-// at most runner.DefaultLimit at a time, and prints a table in input order:
+// at most runner.DefaultLimit at a time, and prints one entry per domain in
+// input order as a table, JSON or Markdown (--format; table is the default):
 // the domain, the result (pq, classical or error), the negotiated group, the
 // TLS version, the certificate's signature algorithm, or why the check failed.
 package main
@@ -22,7 +23,7 @@ import (
 
 const version = "0.0.0-dev"
 
-const usage = "usage: pq-check <domain>... [--file <path>]..."
+const usage = "usage: pq-check <domain>... [--file <path>]... [--format table|json|md]"
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, func(ctx context.Context, domain string) probe.Result {
@@ -32,7 +33,7 @@ func main() {
 
 // run is the testable entry point: it checks the domains named by args with
 // check and returns the process exit code. Results of any status exit 0; bad
-// input (unknown flag, unreadable file, no domains) exits 2.
+// input (unknown flag or format, unreadable file, no domains) exits 2.
 func run(args []string, out io.Writer, check runner.CheckFunc) int {
 	if len(args) == 1 && args[0] == "--version" {
 		fmt.Fprintf(out, "pq-check %s\n", version)
@@ -46,6 +47,7 @@ func run(args []string, out io.Writer, check runner.CheckFunc) int {
 		files = append(files, path)
 		return nil
 	})
+	format := fs.String("format", report.DefaultFormat, "output `format`")
 	// flag stops at the first non-flag argument, so parse again after each
 	// domain to allow flags after domains.
 	var domains []string
@@ -59,6 +61,12 @@ func run(args []string, out io.Writer, check runner.CheckFunc) int {
 		}
 		domains = append(domains, fs.Arg(0))
 		args = fs.Args()[1:]
+	}
+
+	write, err := report.Lookup(*format)
+	if err != nil {
+		fmt.Fprintf(out, "pq-check: %v\n", err)
+		return 2
 	}
 
 	for _, file := range files {
@@ -79,7 +87,7 @@ func run(args []string, out io.Writer, check runner.CheckFunc) int {
 	}
 
 	results := runner.Run(context.Background(), domains, runner.DefaultLimit, check)
-	if err := report.Table(out, results); err != nil {
+	if err := write(out, results); err != nil {
 		fmt.Fprintf(os.Stderr, "pq-check: %v\n", err)
 		return 1
 	}
