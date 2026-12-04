@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -22,6 +23,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/sslab-seth/pq-check/internal/probe"
 	"github.com/sslab-seth/pq-check/internal/report"
@@ -118,7 +121,7 @@ func TestHelp(t *testing.T) {
 			if errOut.Len() != 0 {
 				t.Fatalf("stderr = %q, want it empty", errOut.String())
 			}
-			for _, want := range []string{usage, "--file", "--format", "--fail-on-classical", "--version"} {
+			for _, want := range []string{usage, "pq-check mcp", "--file", "--format", "--fail-on-classical", "--version"} {
 				if !strings.Contains(out.String(), want) {
 					t.Fatalf("output:\n%s\nwant it to mention %q", out.String(), want)
 				}
@@ -434,3 +437,98 @@ func TestFailOnClassicalLocal(t *testing.T) {
 		})
 	}
 }
+
+// TestMCPMatchesJSON starts `pq-check mcp` through start over pipes, as a
+// client on the other end of stdin and stdout would, and checks that
+// check_domain returns the same fields and values as `pq-check --format json`
+// for the same local TLS server. The client parses every byte the server writes
+// to stdout, so stdout carries only protocol.
+func TestMCPMatchesJSON(t *testing.T) {
+	pq := tlsServer(t, tls.X25519MLKEM768)
+	classical := tlsServer(t, tls.X25519)
+	roots := x509.NewCertPool()
+	roots.AddCert(pq.Certificate())
+	roots.AddCert(classical.Certificate())
+	addrs := map[string]string{
+		"pq.example.com":        pq.Listener.Addr().String(),
+		"classical.example.com": classical.Listener.Addr().String(),
+	}
+	check := func(ctx context.Context, domain string) probe.Result {
+		return probe.Check(ctx, domain, probe.Options{Addr: addrs[domain], RootCAs: roots, Timeout: 2 * time.Second})
+	}
+
+	ctx := context.Background()
+	stdinR, stdinW := io.Pipe()
+	stdoutR, stdoutW := io.Pipe()
+	var errOut bytes.Buffer
+	code := make(chan int, 1)
+	go func() { code <- start([]string{"mcp"}, stdinR, stdoutW, &errOut, check) }()
+	cs, err := sdk.NewClient(&sdk.Implementation{Name: "test"}, nil).Connect(ctx, &sdk.IOTransport{Reader: stdoutR, Writer: stdinW}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for domain := range addrs {
+		out := &closeBuffer{}
+		if c := start([]string{"--format", "json", domain}, io.NopCloser(strings.NewReader("")), out, io.Discard, check); c != 0 {
+			t.Fatalf("%s: --format json exit code = %d, want 0", domain, c)
+		}
+		var cli struct{ Results []map[string]any }
+		if err := json.Unmarshal(out.Bytes(), &cli); err != nil {
+			t.Fatal(err)
+		}
+
+		res, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: "check_domain", Arguments: map[string]any{"domain": domain}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := json.Marshal(res.StructuredContent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var tool map[string]any
+		if err := json.Unmarshal(b, &tool); err != nil {
+			t.Fatal(err)
+		}
+		if len(cli.Results) != 1 || !maps.Equal(tool, cli.Results[0]) {
+			t.Fatalf("%s: check_domain = %v, want --format json's %v", domain, tool, cli.Results)
+		}
+	}
+
+	if err := cs.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case c := <-code:
+		if c != 0 {
+			t.Fatalf("mcp exit code = %d, want 0; stderr: %q", c, errOut.String())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("pq-check mcp did not return after the client disconnected")
+	}
+	if errOut.Len() != 0 {
+		t.Fatalf("stderr = %q, want it empty", errOut.String())
+	}
+}
+
+func TestMCPExtraArgs(t *testing.T) {
+	for _, args := range [][]string{{"mcp", "example.com"}, {"mcp", "--help"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			stdout := &closeBuffer{}
+			var errOut bytes.Buffer
+			if code := start(args, io.NopCloser(strings.NewReader("")), stdout, &errOut, noCheck(t)); code != 2 {
+				t.Fatalf("exit code = %d, want 2", code)
+			}
+			if stdout.Len() != 0 {
+				t.Fatalf("stdout = %q, want it empty", stdout.String())
+			}
+			if want := "pq-check: mcp takes no arguments\n"; errOut.String() != want {
+				t.Fatalf("stderr = %q, want %q", errOut.String(), want)
+			}
+		})
+	}
+}
+
+type closeBuffer struct{ bytes.Buffer }
+
+func (*closeBuffer) Close() error { return nil }

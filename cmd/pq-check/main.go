@@ -8,6 +8,9 @@
 // With --fail-on-classical it exits 1 when any domain is classical or error,
 // after printing the full output. --help lists the flags and --version prints
 // the version; both exit 0 unless writing them fails.
+//
+// pq-check mcp instead serves the same check to AI assistants as a Model
+// Context Protocol server over stdin and stdout (see serveMCP).
 package main
 
 import (
@@ -23,6 +26,9 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	pqmcp "github.com/sslab-seth/pq-check/internal/mcp"
 	"github.com/sslab-seth/pq-check/internal/probe"
 	"github.com/sslab-seth/pq-check/internal/report"
 	"github.com/sslab-seth/pq-check/internal/runner"
@@ -68,13 +74,44 @@ const usage = "usage: pq-check <domain>... [--file <path>]... [--format table|js
 // TestUnknownFlag fails if the text changes.
 const unknownFlagPrefix = "flag provided but not defined: -"
 
-func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, func(ctx context.Context, domain string) probe.Result {
-		return probe.Check(ctx, domain, probe.Options{})
-	}))
+// defaultCheck is the check both modes run: one handshake to <domain>:443
+// with probe's defaults.
+func defaultCheck(ctx context.Context, domain string) probe.Result {
+	return probe.Check(ctx, domain, probe.Options{})
 }
 
-// run is the testable entry point: it checks the domains named by args with
+func main() {
+	os.Exit(start(os.Args[1:], os.Stdin, os.Stdout, os.Stderr, defaultCheck))
+}
+
+// start is the testable entry point: it picks the mode from args, runs it with
+// check and returns the process exit code. "mcp" as the first argument serves
+// MCP (serveMCP); anything else is the CLI (run).
+func start(args []string, stdin io.ReadCloser, stdout io.WriteCloser, stderr io.Writer, check runner.CheckFunc) int {
+	if len(args) > 0 && args[0] == "mcp" {
+		return serveMCP(args[1:], stdin, stdout, stderr, check)
+	}
+	return run(args, stdout, stderr, check)
+}
+
+// serveMCP runs the MCP server over stdin and stdout until the client
+// disconnects, answering tool calls with check. Only the protocol is written
+// to stdout; messages go to stderr. It exits 0 when the client disconnects, 2
+// when given any argument, and 3 when the connection fails.
+func serveMCP(args []string, stdin io.ReadCloser, stdout io.WriteCloser, stderr io.Writer, check runner.CheckFunc) int {
+	if len(args) > 0 {
+		fmt.Fprintln(stderr, "pq-check: mcp takes no arguments")
+		return 2
+	}
+	err := pqmcp.NewServer(currentVersion(), check).Run(context.Background(), &sdk.IOTransport{Reader: stdin, Writer: stdout})
+	if err != nil {
+		fmt.Fprintf(stderr, "pq-check: mcp: %v\n", err)
+		return 3
+	}
+	return 0
+}
+
+// run is the CLI mode: it checks the domains named by args with
 // check and returns the process exit code. Results exit 0, or 1 with
 // --fail-on-classical when any result is not pq; bad input (unknown flag or
 // format, unreadable file, no domains) exits 2; a failure to write the output
@@ -166,7 +203,7 @@ func run(args []string, stdout, stderr io.Writer, check runner.CheckFunc) int {
 // single write whose error it returns.
 func printHelp(w io.Writer, fs *flag.FlagSet) error {
 	var buf bytes.Buffer
-	fmt.Fprintf(&buf, "%s\n\nReports whether each domain negotiates post-quantum (hybrid ML-KEM) TLS key exchange.\n\nflags:\n", usage)
+	fmt.Fprintf(&buf, "%s\n\nReports whether each domain negotiates post-quantum (hybrid ML-KEM) TLS key exchange.\npq-check mcp serves the check to AI assistants over stdio (Model Context Protocol).\n\nflags:\n", usage)
 	tw := tabwriter.NewWriter(&buf, 0, 0, 2, ' ', 0)
 	fs.VisitAll(func(f *flag.Flag) {
 		value, desc := flag.UnquoteUsage(f)
