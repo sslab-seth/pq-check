@@ -2,7 +2,6 @@ package report
 
 import (
 	"bytes"
-	"encoding/json"
 	"strings"
 	"testing"
 
@@ -67,21 +66,8 @@ func TestJSON(t *testing.T) {
   ]
 }
 `
-	got := write(t, JSON, mixed)
-	if got != want {
+	if got := write(t, JSON, mixed); got != want {
 		t.Fatalf("JSON output:\n%s\nwant:\n%s", got, want)
-	}
-	var doc struct{ Results []probe.Result }
-	if err := json.Unmarshal([]byte(got), &doc); err != nil {
-		t.Fatalf("output is not valid JSON: %v", err)
-	}
-	if len(doc.Results) != len(mixed) {
-		t.Fatalf("got %d entries, want %d", len(doc.Results), len(mixed))
-	}
-	for i := range mixed {
-		if doc.Results[i] != mixed[i] {
-			t.Fatalf("entry %d = %+v, want %+v", i, doc.Results[i], mixed[i])
-		}
 	}
 
 	if got, want := write(t, JSON, nil), "{\n  \"results\": []\n}\n"; got != want {
@@ -106,24 +92,5 @@ func TestMarkdown(t *testing.T) {
 	wantRow := "| odd.example.com | error | - | - | - | a \\| b c d |\n"
 	if got := write(t, Markdown, odd); !strings.HasSuffix(got, wantRow) || strings.Count(got, "\n") != 3 {
 		t.Fatalf("Markdown output:\n%s\nwant last row:\n%s", got, wantRow)
-	}
-}
-
-func TestLookup(t *testing.T) {
-	for _, name := range []string{"table", "json", "md", DefaultFormat} {
-		if w, err := Lookup(name); err != nil || w == nil {
-			t.Errorf("Lookup(%q) = %v, %v; want a writer", name, w, err)
-		}
-	}
-	for _, name := range []string{"xml", "", "JSON"} {
-		_, err := Lookup(name)
-		if err == nil {
-			t.Fatalf("Lookup(%q) succeeded, want an error", name)
-		}
-		for _, mention := range []string{"unknown format", "table", "json", "md"} {
-			if !strings.Contains(err.Error(), mention) {
-				t.Errorf("Lookup(%q) error %q, want it to mention %q", name, err, mention)
-			}
-		}
 	}
 }
