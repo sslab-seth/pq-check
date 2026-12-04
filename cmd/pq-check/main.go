@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime/debug"
 	"strings"
 	"text/tabwriter"
 
@@ -26,9 +27,38 @@ import (
 	"github.com/sslab-seth/pq-check/internal/runner"
 )
 
-// version is what --version prints. Release builds set it to the tag with
-// -ldflags "-X main.version=<tag>"; every other build prints 0.0.0-dev.
-var version = "0.0.0-dev"
+// version is set at link time by release builds with
+// -ldflags "-X main.version=<tag>". Leave it empty by default: chooseVersion
+// reads "" as "no -X given", so a default here would hide the build-info
+// version. --version prints currentVersion.
+var version string
+
+// devVersion is what --version prints when nothing names a version.
+const devVersion = "0.0.0-dev"
+
+// chooseVersion picks what --version prints: the link-time value when a
+// release build set one, else the module version the Go toolchain recorded
+// (go install @version, or a pseudo-version for a build in a git checkout),
+// else devVersion.
+func chooseVersion(linked, module string) string {
+	if linked != "" {
+		return linked
+	}
+	if module != "" && module != "(devel)" {
+		return module
+	}
+	return devVersion
+}
+
+// currentVersion is chooseVersion applied to this binary's link-time value and
+// build info.
+func currentVersion() string {
+	var module string
+	if bi, ok := debug.ReadBuildInfo(); ok {
+		module = bi.Main.Version
+	}
+	return chooseVersion(version, module)
+}
 
 const usage = "usage: pq-check <domain>... [--file <path>]... [--format table|json|md] [--fail-on-classical]"
 
@@ -74,7 +104,7 @@ func run(args []string, stdout, stderr io.Writer, check runner.CheckFunc) int {
 		args = fs.Args()[1:]
 	}
 	if *showVersion {
-		fmt.Fprintf(stdout, "pq-check %s\n", version)
+		fmt.Fprintf(stdout, "pq-check %s\n", currentVersion())
 		return 0
 	}
 
