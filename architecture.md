@@ -14,7 +14,7 @@
 - No server and no health endpoint. Phase 4's MCP mode talks over stdio: `pq-check mcp`.
 
 ## Shape
-- `cmd/pq-check/`: the CLI entry. Parses arguments, reads the domain list, calls the probe, hands results to a reporter, sets the exit code.
+- `cmd/pq-check/`: the CLI entry. Parses arguments, reads the domain list, runs the probe on it through the runner, hands results to a reporter, sets the exit code.
 - `internal/probe/`: one TLS handshake to `<domain>:443` with SNI, a timeout, and the default client key-share preferences (which offer hybrid ML-KEM). Returns a result: domain, status (`pq`, `classical`, `error`), group name, TLS version, certificate signature algorithm, error reason. "pq" means the negotiated group is a hybrid ML-KEM group; the list of such groups lives in one place in this package.
 - `internal/report/`: formats results as a table, JSON or Markdown. The JSON fields are the contract that Phase 4's MCP tools also return.
 - `internal/runner/` (Phase 2): bounded concurrency (default 10 at once), one result per domain, order preserved.
