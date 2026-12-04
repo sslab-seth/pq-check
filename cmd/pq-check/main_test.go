@@ -440,9 +440,10 @@ func TestFailOnClassicalLocal(t *testing.T) {
 
 // TestMCPMatchesJSON starts `pq-check mcp` through start over pipes, as a
 // client on the other end of stdin and stdout would, and checks that
-// check_domain returns the same fields and values as `pq-check --format json`
-// for the same local TLS server. The client parses every byte the server writes
-// to stdout, so stdout carries only protocol.
+// check_domain and check_domains return the same fields and values as
+// `pq-check --format json` for the same local TLS servers. The
+// client parses every byte the server writes to stdout, so stdout carries only
+// protocol.
 func TestMCPMatchesJSON(t *testing.T) {
 	pq := tlsServer(t, tls.X25519MLKEM768)
 	classical := tlsServer(t, tls.X25519)
@@ -493,6 +494,33 @@ func TestMCPMatchesJSON(t *testing.T) {
 		if len(cli.Results) != 1 || !maps.Equal(tool, cli.Results[0]) {
 			t.Fatalf("%s: check_domain = %v, want --format json's %v", domain, tool, cli.Results)
 		}
+	}
+
+	domains := []string{"pq.example.com", "classical.example.com"}
+	out := &closeBuffer{}
+	if c := start(append([]string{"--format", "json"}, domains...), io.NopCloser(strings.NewReader("")), out, io.Discard, check); c != 0 {
+		t.Fatalf("--format json exit code = %d, want 0", c)
+	}
+	var cli map[string][]map[string]any
+	if err := json.Unmarshal(out.Bytes(), &cli); err != nil {
+		t.Fatal(err)
+	}
+	res, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: "check_domains", Arguments: map[string]any{"domains": domains}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(res.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tool map[string][]map[string]any
+	if err := json.Unmarshal(b, &tool); err != nil {
+		t.Fatal(err)
+	}
+	if len(cli) != 1 || len(cli["results"]) != len(domains) || !maps.EqualFunc(tool, cli, func(a, b []map[string]any) bool {
+		return slices.EqualFunc(a, b, maps.Equal)
+	}) {
+		t.Fatalf("check_domains = %s, want --format json's %s", b, out.Bytes())
 	}
 
 	if err := cs.Close(); err != nil {

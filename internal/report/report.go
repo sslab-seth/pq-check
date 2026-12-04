@@ -108,9 +108,16 @@ func Markdown(w io.Writer, results []probe.Result) error {
 	return err
 }
 
-// JSON writes results as one JSON object, {"results": [...]}, with one entry
-// per result in the order given. The entries' field names are probe.Result's
-// JSON names. The top level is an object so that fields can be added later.
+// Results is the --format json document: one entry per result, in order.
+// The check_domains tool in pq-check mcp returns the same type, so both carry
+// one contract. The top level is an object so that fields can be added later.
+type Results struct {
+	Results []probe.Result `json:"results"`
+}
+
+// JSON writes results as one Results object, {"results": [...]}, with one
+// entry per result in the order given. The entries' field names are
+// probe.Result's JSON names.
 func JSON(w io.Writer, results []probe.Result) error {
 	if results == nil {
 		results = []probe.Result{}
@@ -118,7 +125,5 @@ func JSON(w io.Writer, results []probe.Result) error {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	enc.SetEscapeHTML(false)
-	return enc.Encode(struct {
-		Results []probe.Result `json:"results"`
-	}{results})
+	return enc.Encode(Results{results})
 }
