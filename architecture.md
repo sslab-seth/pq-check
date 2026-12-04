@@ -1,0 +1,37 @@
+# Architecture
+
+## Stack
+- Go 1.27 (standard library first), `go test`, `go vet`. MIT license.
+- Why: a spike on 2026-12-04 showed Go's `crypto/tls` reliably reports the negotiated key-exchange group (`X25519MLKEM768` versus `X25519`) with no OpenSSL dependency. Bun's TLS returned an empty value for hybrid groups, and the system OpenSSL 3.0 can't offer ML-KEM at all. Go also builds one static binary per platform.
+- Go version: pinned by `go.mod` (and by the owner's workspace `mise.toml`).
+
+## How it runs
+- Install dependencies: `go mod download`
+- Run: `go run ./cmd/pq-check <domain> [more domains] [--file domains.txt] [--format table|json|md] [--fail-on-classical]`
+- Build: `go build -o dist/ ./cmd/pq-check`
+- Test everything: `go vet ./... && go test ./...`. CI runs exactly this on Linux and Windows.
+- The bet's command: `go run ./cmd/stats`
+- No server and no health endpoint. Phase 4's MCP mode talks over stdio: `pq-check mcp`.
+
+## Shape
+- `cmd/pq-check/`: the CLI entry. Parses arguments, reads the domain list, calls the probe, hands results to a reporter, sets the exit code.
+- `internal/probe/`: one TLS handshake to `<domain>:443` with SNI, a timeout, and the default client key-share preferences (which offer hybrid ML-KEM). Returns a result: domain, status (`pq`, `classical`, `error`), group name, TLS version, certificate signature algorithm, error reason. "pq" means the negotiated group is a hybrid ML-KEM group; the list of such groups lives in one place in this package.
+- `internal/report/`: formats results as a table, JSON or Markdown. The JSON fields are the contract that Phase 4's MCP tools also return.
+- `internal/runner/` (Phase 2): bounded concurrency (default 10 at once), one result per domain, order preserved.
+- `internal/mcp/` (Phase 4): the MCP server exposing `check_domain` and `check_domains`.
+- `cmd/stats/`: the bet's command. Reads GitHub's traffic and stargazer counts for `sslab-seth/pq-check`, merges the daily counts into a history file, and prints the bet's line.
+- Tests are `*_test.go` beside the code. Probe tests start local TLS servers (via `httptest` or `tls.Listen` on 127.0.0.1) restricted to a hybrid ML-KEM group or to a classical group, plus a closed port for errors.
+
+## Data
+- **Result:** the per-domain record above. No storage; results go to stdout.
+- **Traffic history** (stats only): one entry per day with unique visitors and unique cloners, plus the latest star count, in `data/traffic-history.json`. Local, never committed. Each run merges by date, so a day is never counted twice.
+
+## Boundaries
+- The stats command reads `GITHUB_TOKEN` (needs push access to the repository for the traffic API). Without it, it prints zeros and how to set it. The tool itself needs no secrets.
+- Network: only TLS handshakes to the domains the user named, and (stats only) the GitHub API. No telemetry.
+- Errors per domain (DNS, refused, timeout, handshake failure) become `error` results with a reason; they never abort the run.
+- Releases: a GitHub Actions workflow on `v*` tags cross-compiles Linux, macOS and Windows binaries and attaches them to the release (Phase 3).
+
+## Decisions deferred
+- Which MCP library to use for Phase 4 (the official Go SDK is the default choice). Settle when Phase 4 is filed.
+- Whether to also report the server's group preference by offering only classical groups in a second handshake. Out of v0.1 (one handshake per domain).

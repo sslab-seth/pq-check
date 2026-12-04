@@ -1,0 +1,4 @@
+# Local data (the stats command's traffic history) and build output
+data/
+dist/
+.env
