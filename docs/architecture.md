@@ -1,14 +1,15 @@
 # Architecture
 
 ## Stack
-- Go 1.27 (standard library first), `go test`, `go vet`. MIT license.
+- Go 1.26 or newer (standard library first), `go test`, `go vet`. MIT license.
 - Why: a spike on 2026-12-04 showed Go's `crypto/tls` reliably reports the negotiated key-exchange group (`X25519MLKEM768` versus `X25519`) with no OpenSSL dependency. Bun's TLS returned an empty value for hybrid groups, and the system OpenSSL 3.0 can't offer ML-KEM at all. Go also builds one static binary per platform.
-- Go version: pinned by `go.mod` (and by the owner's workspace `mise.toml`).
+- Go version: `go.mod` sets the minimum, 1.26, the first release with the hybrid ML-KEM group constants `tls.SecP256r1MLKEM768` and `tls.SecP384r1MLKEM1024`. CI installs that version from `go.mod`, so it tests the minimum. The owner's workspace `mise.toml` may pin a newer one.
 
 ## How it runs
 - Install dependencies: `go mod download`
 - Run: `go run ./cmd/pq-check <domain> [more domains] [--file domains.txt] [--format table|json|md] [--fail-on-classical]`
-- Build: `go build -o dist/ ./cmd/pq-check`
+- Build: `go build -o dist/ ./cmd/pq-check`. `--version` then prints `0.0.0-dev`.
+- Release build: `go build -ldflags "-X main.version=vX.Y.Z" ./cmd/pq-check` sets what `--version` prints.
 - Test everything: `go vet ./... && go test ./...`. CI runs exactly this on Linux and Windows.
 - The bet's command: `go run ./cmd/stats`
 - No server and no health endpoint. Phase 4's MCP mode talks over stdio: `pq-check mcp`.
@@ -30,7 +31,7 @@
 - The stats command reads `GITHUB_TOKEN` (needs push access to the repository for the traffic API). Without it, it prints zeros and how to set it. The tool itself needs no secrets.
 - Network: only TLS handshakes to the domains the user named, and (stats only) the GitHub API. No telemetry.
 - Errors per domain (DNS, refused, timeout, handshake failure) become `error` results with a reason; they never abort the run.
-- Releases: a GitHub Actions workflow on `v*` tags cross-compiles Linux, macOS and Windows binaries and attaches them to the release (Phase 3).
+- Releases: `.github/workflows/release.yml` cross-compiles linux/amd64, linux/arm64, darwin/amd64, darwin/arm64 and windows/amd64 with plain `go build`, packages each (tar.gz, zip for Windows) with a `checksums.txt` of SHA-256 sums, and on a `v*` tag attaches them to a GitHub release for that tag. Pull requests run the same build with version `v0.0.0-dryrun` and publish nothing.
 
 ## Decisions deferred
 - Which MCP library to use for Phase 4 (the official Go SDK is the default choice). Settle when Phase 4 is filed.
