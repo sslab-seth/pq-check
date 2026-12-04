@@ -11,6 +11,7 @@ go run ./cmd/pq-check example.com
 go run ./cmd/pq-check example.com example.org --file domains.txt
 go run ./cmd/pq-check example.com --format json
 go run ./cmd/pq-check --file domains.txt --fail-on-classical
+go run ./cmd/pq-check --help
 ```
 
 Name domains as arguments, in files with `--file` (repeatable; one domain per line; blank lines and lines starting with `#` are ignored), or both. For each domain it performs one TLS handshake to `<domain>:443`, giving up after 10 seconds, with at most 10 handshakes at a time. One domain failing never stops the others.
@@ -27,7 +28,9 @@ github.com      classical  X25519          TLS 1.3      ECDSA-SHA256    -
 
 Each result describes one handshake from Go's TLS client, nothing more.
 
-Results go to stdout. The usage line and messages about bad input go to stderr, so redirecting stdout to a file never captures them.
+`--help` (or `-h`) lists every flag and exits 0.
+
+Results, `--help` and `--version` go to stdout. The usage line and every message about a failure go to stderr, so redirecting stdout to a file never captures them.
 
 ### Output formats
 
@@ -86,6 +89,7 @@ These names do not change once released; new fields may be added.
 | `0` | The run completed. Without `--fail-on-classical` this holds for any mix of results; with it, every domain was `pq`. |
 | `1` | With `--fail-on-classical`, at least one domain was `classical` or `error`. |
 | `2` | The input can't be used: an unknown flag or format, an unreadable `--file`, a file with no domains, or no domains at all. It prints a message to stderr and makes no handshakes. |
+| `3` | The results could not be written, for example because the disk is full. It prints a message to stderr. |
 
 ```
 go run ./cmd/pq-check --file domains.txt --format md --fail-on-classical >> "$GITHUB_STEP_SUMMARY"
