@@ -9,11 +9,12 @@ Work in progress: v0.1 is being built. See [PRD.md](PRD.md) for what it will do 
 ```
 go run ./cmd/pq-check example.com
 go run ./cmd/pq-check example.com example.org --file domains.txt
+go run ./cmd/pq-check example.com --format json
 ```
 
 Name domains as arguments, in files with `--file` (repeatable; one domain per line; blank lines and lines starting with `#` are ignored), or both. For each domain it performs one TLS handshake to `<domain>:443`, giving up after 10 seconds, with at most 10 handshakes at a time. One domain failing never stops the others.
 
-It prints a table with a header row and one row per domain, in the order given (arguments first, then each file): the domain, the result (`pq`, `classical` or `error`), the negotiated key-exchange group, the TLS version, the certificate's signature algorithm, and for `error` the reason. Empty fields are `-`. `pq` means the group is a hybrid ML-KEM group such as `X25519MLKEM768`. The signature algorithm is shown for information only.
+By default it prints a table with a header row and one row per domain, in the order given (arguments first, then each file): the domain, the result (`pq`, `classical` or `error`), the negotiated key-exchange group, the TLS version, the certificate's signature algorithm, and for `error` the reason. Empty fields are `-`. `pq` means the group is a hybrid ML-KEM group such as `X25519MLKEM768`. The signature algorithm is shown for information only.
 
 ```
 DOMAIN          RESULT     GROUP           TLS VERSION  CERT SIGNATURE  REASON
@@ -22,6 +23,54 @@ github.com      classical  X25519          TLS 1.3      ECDSA-SHA256    -
 ```
 
 Each result describes one handshake from Go's TLS client, nothing more.
+
+### Output formats
+
+`--format table|json|md` picks the output; `table` is the default. Any other value prints a message and exits with code 2 before any handshake.
+
+```
+go run ./cmd/pq-check cloudflare.com github.com --format json
+go run ./cmd/pq-check --file domains.txt --format md >> "$GITHUB_STEP_SUMMARY"
+```
+
+`json` prints one object with a `results` list, one entry per domain in the same order as the table:
+
+```json
+{
+  "results": [
+    {
+      "domain": "cloudflare.com",
+      "result": "pq",
+      "group": "X25519MLKEM768",
+      "tls_version": "TLS 1.3",
+      "cert_signature_algorithm": "ECDSA-SHA256",
+      "reason": ""
+    }
+  ]
+}
+```
+
+Every entry has all six fields; a field with no value is `""`.
+
+| Field | Meaning |
+| --- | --- |
+| `domain` | The domain as given. |
+| `result` | `pq`, `classical` or `error`. |
+| `group` | The negotiated key-exchange group. |
+| `tls_version` | The negotiated TLS version. |
+| `cert_signature_algorithm` | The leaf certificate's signature algorithm, for information only. |
+| `reason` | Why the check failed, for `error`. |
+
+These names do not change once released; new fields may be added.
+
+`md` prints a Markdown table with the same columns as the default table, ready to paste into an issue or pull request:
+
+```
+| DOMAIN | RESULT | GROUP | TLS VERSION | CERT SIGNATURE | REASON |
+| --- | --- | --- | --- | --- | --- |
+| cloudflare.com | pq | X25519MLKEM768 | TLS 1.3 | ECDSA-SHA256 | - |
+| github.com | classical | X25519 | TLS 1.3 | ECDSA-SHA256 | - |
+```
 
 ## License
 
