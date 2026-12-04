@@ -10,6 +10,7 @@ Work in progress: v0.1 is being built. See [PRD.md](PRD.md) for what it will do 
 go run ./cmd/pq-check example.com
 go run ./cmd/pq-check example.com example.org --file domains.txt
 go run ./cmd/pq-check example.com --format json
+go run ./cmd/pq-check --file domains.txt --fail-on-classical
 ```
 
 Name domains as arguments, in files with `--file` (repeatable; one domain per line; blank lines and lines starting with `#` are ignored), or both. For each domain it performs one TLS handshake to `<domain>:443`, giving up after 10 seconds, with at most 10 handshakes at a time. One domain failing never stops the others.
@@ -70,6 +71,20 @@ These names do not change once released; new fields may be added.
 | --- | --- | --- | --- | --- | --- |
 | cloudflare.com | pq | X25519MLKEM768 | TLS 1.3 | ECDSA-SHA256 | - |
 | github.com | classical | X25519 | TLS 1.3 | ECDSA-SHA256 | - |
+```
+
+### Exit codes
+
+`--fail-on-classical` turns the run into a CI gate. Once the domains are checked, the full output is printed in the chosen format before the process exits, whatever the exit code.
+
+| Code | Meaning |
+| --- | --- |
+| `0` | The run completed. Without `--fail-on-classical` this holds for any mix of results; with it, every domain was `pq`. |
+| `1` | With `--fail-on-classical`, at least one domain was `classical` or `error`. |
+| `2` | The input can't be used: an unknown flag or format, an unreadable `--file`, a file with no domains, or no domains at all. It prints a message and makes no handshakes. |
+
+```
+go run ./cmd/pq-check --file domains.txt --format md --fail-on-classical >> "$GITHUB_STEP_SUMMARY"
 ```
 
 ## License
