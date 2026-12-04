@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,16 +14,17 @@ import (
 // fakeGitHub returns fixed answers and never touches the network.
 type fakeGitHub struct {
 	views, clones []Day
-	stars         int
+	repo          RepoInfo
 	tagDate       string // "" means no tag
 	err           error  // returned by Views
 }
 
-func (f *fakeGitHub) Views(context.Context) ([]Day, error)  { return f.views, f.err }
-func (f *fakeGitHub) Clones(context.Context) ([]Day, error) { return f.clones, nil }
-func (f *fakeGitHub) Stars(context.Context) (int, error)    { return f.stars, nil }
+func (f *fakeGitHub) Views(context.Context) ([]Day, error)   { return f.views, f.err }
+func (f *fakeGitHub) Clones(context.Context) ([]Day, error)  { return f.clones, nil }
+func (f *fakeGitHub) Repo(context.Context) (RepoInfo, error) { return f.repo, nil }
 func (f *fakeGitHub) TagDate(_ context.Context, tag string) (string, bool, error) {
-	if tag != betTag {
+	// The v0.1 release is tagged v0.1.0: Go module versions are full semver.
+	if tag != "v0.1.0" {
 		return "", false, errors.New("unexpected tag " + tag)
 	}
 	return f.tagDate, f.tagDate != "", nil
@@ -59,15 +61,42 @@ func TestNoToken(t *testing.T) {
 
 func TestTokenNoHistory(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "traffic-history.json")
-	code, out, errOut := runWith(t, &fakeGitHub{stars: 2}, path)
+	code, out, errOut := runWith(t, &fakeGitHub{repo: RepoInfo{Stars: 2}}, path)
 	if code != 0 {
 		t.Errorf("exit code = %d, want 0", code)
 	}
 	if want := "since -: visitors=0 cloners=0 stars=2 days_recorded=0\n"; out != want {
 		t.Errorf("stdout = %q, want %q", out, want)
 	}
-	if !strings.Contains(errOut, "GITHUB_TOKEN") {
-		t.Errorf("stderr = %q, want the how-to message", errOut)
+	// The token is set, so the hint to set one would mislead.
+	if want := noTraffic + "\n"; errOut != want {
+		t.Errorf("stderr = %q, want %q", errOut, want)
+	}
+}
+
+func TestDaysBeforeCreationNotRecorded(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "traffic-history.json")
+	// A history written before this rule, holding a day before creation.
+	stale := `{"stars":0,"days":[{"date":"2026-11-25","visitors":0,"cloners":0}]}`
+	if err := os.WriteFile(path, []byte(stale), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// GitHub reports 14 days, back to before the repository existed.
+	var views []Day
+	for d := 21; d <= 30; d++ {
+		views = append(views, Day{fmt.Sprintf("2026-11-%02d", d), 0})
+	}
+	views = append(views, Day{"2026-12-01", 0}, Day{"2026-12-02", 0}, Day{"2026-12-03", 2}, Day{"2026-12-04", 1})
+	_, out, _ := runWith(t, &fakeGitHub{views: views, repo: RepoInfo{Stars: 1, Created: "2026-12-03"}}, path)
+	if want := "since 2026-12-03: visitors=3 cloners=0 stars=1 days_recorded=2\n"; out != want {
+		t.Errorf("stdout = %q, want %q", out, want)
+	}
+	saved, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(saved), "2026-11") || strings.Contains(string(saved), "2026-12-02") {
+		t.Errorf("history kept days before creation:\n%s", saved)
 	}
 }
 
@@ -76,13 +105,13 @@ func TestSameDayTwiceIsNotDoubleCounted(t *testing.T) {
 	runWith(t, &fakeGitHub{
 		views:  []Day{{"2026-12-05", 3}, {"2026-12-06", 2}},
 		clones: []Day{{"2026-12-06", 1}},
-		stars:  1,
+		repo:   RepoInfo{Stars: 1},
 	}, path)
 	// Same day again; today's count has grown from 2 to 5.
 	code, out, _ := runWith(t, &fakeGitHub{
 		views:  []Day{{"2026-12-05", 3}, {"2026-12-06", 5}},
 		clones: []Day{{"2026-12-06", 1}},
-		stars:  1,
+		repo:   RepoInfo{Stars: 1},
 	}, path)
 	if code != 0 {
 		t.Errorf("exit code = %d, want 0", code)
@@ -106,7 +135,7 @@ func TestCountsFromTagDate(t *testing.T) {
 	_, out, errOut := runWith(t, &fakeGitHub{
 		views:   []Day{{"2026-12-01", 1}, {"2026-12-02", 2}, {"2026-12-03", 4}, {"2026-12-04", 8}},
 		clones:  []Day{{"2026-12-02", 1}, {"2026-12-04", 3}},
-		stars:   5,
+		repo:    RepoInfo{Stars: 5},
 		tagDate: "2026-12-03",
 	}, path)
 	if want := "since 2026-12-03: visitors=12 cloners=3 stars=5 days_recorded=2\n"; out != want {

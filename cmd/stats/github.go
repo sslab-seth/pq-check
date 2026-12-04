@@ -20,10 +20,17 @@ type Day struct {
 type GitHub interface {
 	Views(ctx context.Context) ([]Day, error)
 	Clones(ctx context.Context) ([]Day, error)
-	Stars(ctx context.Context) (int, error)
+	Repo(ctx context.Context) (RepoInfo, error)
 	// TagDate returns the date the tag was made (UTC, YYYY-MM-DD), or
 	// ok=false with a nil error if the tag does not exist.
 	TagDate(ctx context.Context, tag string) (date string, ok bool, err error)
+}
+
+// RepoInfo is the repository's current star count and the date it was
+// created (YYYY-MM-DD, UTC).
+type RepoInfo struct {
+	Stars   int
+	Created string
 }
 
 // httpGitHub reads repo through the GitHub REST API.
@@ -117,12 +124,16 @@ func toDays(counts []trafficCount) ([]Day, error) {
 	return days, nil
 }
 
-func (g *httpGitHub) Stars(ctx context.Context) (int, error) {
+func (g *httpGitHub) Repo(ctx context.Context) (RepoInfo, error) {
 	var b struct {
-		StargazersCount int `json:"stargazers_count"`
+		StargazersCount int    `json:"stargazers_count"`
+		CreatedAt       string `json:"created_at"`
 	}
-	err := g.get(ctx, "/repos/"+repo, &b)
-	return b.StargazersCount, err
+	if err := g.get(ctx, "/repos/"+repo, &b); err != nil {
+		return RepoInfo{}, err
+	}
+	created, err := utcDate(b.CreatedAt)
+	return RepoInfo{Stars: b.StargazersCount, Created: created}, err
 }
 
 // TagDate resolves a lightweight tag (pointing at a commit: the committer

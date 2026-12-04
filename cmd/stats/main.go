@@ -13,10 +13,13 @@ import (
 )
 
 const (
-	repo   = "sslab-seth/pq-check"
-	betTag = "v0.1"
+	repo = "sslab-seth/pq-check"
+	// betTag is the v0.1 release's tag. Go module versions are full semver,
+	// so the release is tagged v0.1.0.
+	betTag = "v0.1.0"
 	howTo  = "stats: to record traffic, set GITHUB_TOKEN to a token with push access to " + repo +
 		" and run this at least every 14 days; each run adds GitHub's daily counts to data/traffic-history.json"
+	noTraffic = "stats: no traffic recorded yet"
 )
 
 var historyPath = filepath.Join("data", "traffic-history.json")
@@ -50,7 +53,7 @@ func run(ctx context.Context, token string, newGitHub func(token string) GitHub,
 		fmt.Fprintf(stderr, "stats: %v\n", err)
 		return 1
 	}
-	stars, err := gh.Stars(ctx)
+	info, err := gh.Repo(ctx)
 	if err != nil {
 		fmt.Fprintf(stderr, "stats: %v\n", err)
 		return 1
@@ -60,15 +63,15 @@ func run(ctx context.Context, token string, newGitHub func(token string) GitHub,
 		fmt.Fprintf(stderr, "stats: %v\n", err)
 		return 1
 	}
-	h = merge(h, views, clones, stars)
+	h = merge(h, views, clones, info)
 	if err := saveHistory(path, h); err != nil {
 		fmt.Fprintf(stderr, "stats: %v\n", err)
 		return 1
 	}
 	since, visitors, cloners, days := summarize(h, tagDate, tagOK)
-	fmt.Fprintln(stdout, formatLine(since, visitors, cloners, stars, days))
+	fmt.Fprintln(stdout, formatLine(since, visitors, cloners, info.Stars, days))
 	if days == 0 {
-		fmt.Fprintln(stderr, howTo)
+		fmt.Fprintln(stderr, noTraffic)
 	}
 	return 0
 }

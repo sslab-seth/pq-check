@@ -42,8 +42,10 @@ func loadHistory(path string) (history, error) {
 // merge sets each day GitHub returned to GitHub's count, replacing what was
 // stored rather than adding to it, so a day seen on several runs counts once
 // and a day still in progress takes its latest count. Days GitHub no longer
-// returns keep their stored counts.
-func merge(h history, views, clones []Day, stars int) history {
+// returns keep their stored counts. Days before the repository was created
+// are dropped, stored or new: GitHub reports zeros for them, and they would
+// inflate days_recorded.
+func merge(h history, views, clones []Day, info RepoInfo) history {
 	byDate := make(map[string]historyDay, len(h.Days))
 	for _, d := range h.Days {
 		byDate[d.Date] = d
@@ -58,9 +60,11 @@ func merge(h history, views, clones []Day, stars int) history {
 		d.Date, d.Cloners = c.Date, c.Uniques
 		byDate[c.Date] = d
 	}
-	out := history{Stars: stars, Days: make([]historyDay, 0, len(byDate))}
+	out := history{Stars: info.Stars, Days: make([]historyDay, 0, len(byDate))}
 	for _, d := range byDate {
-		out.Days = append(out.Days, d)
+		if d.Date >= info.Created {
+			out.Days = append(out.Days, d)
+		}
 	}
 	sort.Slice(out.Days, func(i, j int) bool { return out.Days[i].Date < out.Days[j].Date })
 	return out

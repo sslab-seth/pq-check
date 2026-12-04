@@ -16,7 +16,7 @@ const (
 		{"timestamp":"2026-12-04T00:00:00Z","count":10,"uniques":2}]}`
 	clonesJSON = `{"count":5,"uniques":2,"clones":[
 		{"timestamp":"2026-12-04T00:00:00Z","count":5,"uniques":2}]}`
-	repoJSON   = `{"id":1,"full_name":"sslab-seth/pq-check","stargazers_count":7,"watchers_count":7}`
+	repoJSON   = `{"id":1,"full_name":"sslab-seth/pq-check","created_at":"2026-12-03T22:15:00-05:00","stargazers_count":7,"watchers_count":7}`
 	refCommit  = `{"ref":"refs/tags/v0.1","object":{"type":"commit","sha":"c0ffee"}}`
 	refTag     = `{"ref":"refs/tags/v0.1","object":{"type":"tag","sha":"7a9"}}`
 	commitJSON = `{"sha":"c0ffee","author":{"date":"2026-12-01T10:00:00Z"},"committer":{"date":"2026-12-05T23:30:00-05:00"}}`
@@ -47,7 +47,7 @@ func serve(t *testing.T, routes map[string]string) GitHub {
 	return &httpGitHub{base: srv.URL, token: "secret", hc: srv.Client()}
 }
 
-func TestHTTPTrafficAndStars(t *testing.T) {
+func TestHTTPTrafficAndRepo(t *testing.T) {
 	gh := serve(t, map[string]string{
 		repoPath + "/traffic/views":  viewsJSON,
 		repoPath + "/traffic/clones": clonesJSON,
@@ -62,9 +62,9 @@ func TestHTTPTrafficAndStars(t *testing.T) {
 	if want := []Day{{"2026-12-04", 2}}; err != nil || !reflect.DeepEqual(clones, want) {
 		t.Errorf("Clones = %v, %v; want %v", clones, err, want)
 	}
-	stars, err := gh.Stars(ctx)
-	if err != nil || stars != 7 {
-		t.Errorf("Stars = %d, %v; want 7", stars, err)
+	info, err := gh.Repo(ctx)
+	if want := (RepoInfo{Stars: 7, Created: "2026-12-04"}); err != nil || info != want {
+		t.Errorf("Repo = %+v, %v; want %+v", info, err, want)
 	}
 }
 
