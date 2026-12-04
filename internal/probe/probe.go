@@ -115,8 +115,8 @@ func Check(ctx context.Context, input string, opts Options) Result {
 
 // host turns a domain, or a URL pasted from a browser, into the bare domain:
 // it drops a leading http:// or https://, anything from the first /, ? or #,
-// and a :443 port. Whatever is left must look like a host name; deeper checks
-// are left to DNS and the handshake.
+// and a :443 port. What is left may hold only ASCII letters, digits, -, . and
+// _; deeper checks are left to DNS and the handshake.
 func host(input string) (string, error) {
 	h := strings.TrimSpace(input)
 	for _, scheme := range []string{"https://", "http://"} {
@@ -129,8 +129,13 @@ func host(input string) (string, error) {
 		h = h[:i]
 	}
 	h = strings.TrimSuffix(h, ":443")
-	if h == "" || strings.ContainsAny(h, " :@[]\\") {
+	if h == "" || strings.ContainsFunc(h, notHostChar) {
 		return "", fmt.Errorf("not a domain: %s", input)
 	}
 	return h, nil
+}
+
+// notHostChar reports whether r cannot appear in a host name.
+func notHostChar(r rune) bool {
+	return !('a' <= r && r <= 'z' || 'A' <= r && r <= 'Z' || '0' <= r && r <= '9' || r == '-' || r == '.' || r == '_')
 }

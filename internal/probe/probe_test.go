@@ -140,6 +140,9 @@ func TestHost(t *testing.T) {
 		"user@example.com",
 		"[::1]",
 		"exa mple.com",
+		"example.com,",
+		`"example.com"`,
+		"example.com;",
 	} {
 		if got, err := host(in); err == nil || !strings.Contains(err.Error(), "not a domain") {
 			t.Errorf("host(%q) = %q, %v; want a \"not a domain\" error", in, got, err)
