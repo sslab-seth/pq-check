@@ -1,0 +1,36 @@
+# Settings for the software factory pack (dynamous-community/archon-software-factory). Commit this
+# file: every run reads it from its own checkout. Every setting the pack declares is listed; an
+# empty value means the pack's default applies, which holds the project to AGENTS.md and what it
+# points to.
+settings:
+  # What the project is for and what is in and out of scope.
+  product_policy: direction.md
+  triage_policy: direction.md
+
+  # The engineering conventions every change follows (architecture.md is reached from AGENTS.md).
+  plan_policy: engineering.md
+  build_policy: engineering.md
+  review_policy: engineering.md
+  test_policy: engineering.md
+
+  # No project document of its own; the pack's default applies. (After a change lands, an
+  # agent files what the checks noticed that is worth an issue; nothing starts on them until you send one in.)
+  discoveries_policy: ""
+  # When an item is several changes (a PRD, an epic), the pack's default split applies.
+  split_policy: ""
+  # CI (.github/workflows/ci.yml) starts on every pull request by itself; nothing else to start.
+  host_policy: ""
+  # Shadow-only in the pack today: recorded, never acted on.
+  admit_policy: ""
+  # Advice only in the pack today: the attend stage suggests an answer to each ask.
+  attend_policy: ""
+  # Which ready changes may land without asking you. Empty: the land gate asks every time, and
+  # answering `land` makes the factory merge.
+  land_policy: ""
+  # `shadow`: the land gate always asks you. `policy`: it lands what land_policy allows.
+  land_gate: shadow
+  # A label (it must already exist) put on an issue while it is in work. Empty adds none.
+  in_work_label: ""
+
+  # The command that proves a change: the same one CI runs, after installing dependencies.
+  validate_command: go mod download && go vet ./... && go test ./...
