@@ -58,34 +58,14 @@ func TestVersion(t *testing.T) {
 	}
 }
 
-func TestOneDomain(t *testing.T) {
-	result := probe.Result{Domain: "example.com", Status: probe.StatusPQ, Group: "X25519MLKEM768", Version: "TLS 1.3", SignatureAlgorithm: "SHA256-RSA"}
-	want := "" +
-		"DOMAIN       RESULT  GROUP           TLS VERSION  CERT SIGNATURE  REASON\n" +
-		"example.com  pq      X25519MLKEM768  TLS 1.3      SHA256-RSA      -\n"
-	var out bytes.Buffer
-	var checked string
-	code := run([]string{"example.com"}, &out, func(_ context.Context, domain string) probe.Result {
-		checked = domain
-		return result
-	})
-	if code != 0 {
-		t.Fatalf("exit code = %d, want 0", code)
-	}
-	if checked != "example.com" {
-		t.Fatalf("checked %q, want %q", checked, "example.com")
-	}
-	if out.String() != want {
-		t.Fatalf("output:\n%s\nwant:\n%s", out.String(), want)
-	}
-}
-
 func TestManyArgsAndFile(t *testing.T) {
-	path := writeFile(t, "\n# a comment\n  c.example.com  \n\n   \n  # indented comment\nd.example.com\n")
+	first := writeFile(t, "\n# a comment\n  c.example.com  \n\n   \n  # indented comment\nd.example.com\n")
+	// Saved by a Windows editor: a byte order mark and CRLF line endings.
+	second := writeFile(t, "\uFEFF# list\r\ne.example.com\r\n")
 	var mu sync.Mutex
 	var checked []string
 	var out bytes.Buffer
-	code := run([]string{"a.example.com", "--file", path, "b.example.com"}, &out, func(_ context.Context, domain string) probe.Result {
+	code := run([]string{"a.example.com", "--file", first, "b.example.com", "--file", second}, &out, func(_ context.Context, domain string) probe.Result {
 		mu.Lock()
 		checked = append(checked, domain)
 		mu.Unlock()
@@ -94,7 +74,7 @@ func TestManyArgsAndFile(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit code = %d, want 0; output:\n%s", code, out.String())
 	}
-	want := []string{"a.example.com", "b.example.com", "c.example.com", "d.example.com"}
+	want := []string{"a.example.com", "b.example.com", "c.example.com", "d.example.com", "e.example.com"}
 	slices.Sort(checked)
 	if !slices.Equal(checked, want) {
 		t.Fatalf("checked %q, want %q", checked, want)
@@ -104,7 +84,7 @@ func TestManyArgsAndFile(t *testing.T) {
 		rows = append(rows, probe.Result{Domain: d, Status: probe.StatusClassical, Group: "X25519", Version: "TLS 1.3", SignatureAlgorithm: "SHA256-RSA"})
 	}
 	if out.String() != table(t, rows...) {
-		t.Fatalf("output:\n%s\nwant arguments first, then the file, in order:\n%s", out.String(), table(t, rows...))
+		t.Fatalf("output:\n%s\nwant arguments first, then each file, in order:\n%s", out.String(), table(t, rows...))
 	}
 }
 

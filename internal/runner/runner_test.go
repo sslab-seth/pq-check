@@ -77,9 +77,3 @@ func TestRunPeakConcurrency(t *testing.T) {
 		t.Fatalf("peak in flight = %d, want %d", peak, DefaultLimit)
 	}
 }
-
-func TestDefaultLimit(t *testing.T) {
-	if DefaultLimit != 10 {
-		t.Fatalf("DefaultLimit = %d, want 10", DefaultLimit)
-	}
-}

@@ -22,7 +22,7 @@ import (
 
 const version = "0.0.0-dev"
 
-const usage = "usage: pq-check <domain>... [--file <path>]"
+const usage = "usage: pq-check <domain>... [--file <path>]..."
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, func(ctx context.Context, domain string) probe.Result {
@@ -41,7 +41,11 @@ func run(args []string, out io.Writer, check runner.CheckFunc) int {
 
 	fs := flag.NewFlagSet("pq-check", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	file := fs.String("file", "", "read domains from `path`, one per line")
+	var files []string
+	fs.Func("file", "read domains from `path`, one per line; may be repeated", func(path string) error {
+		files = append(files, path)
+		return nil
+	})
 	// flag stops at the first non-flag argument, so parse again after each
 	// domain to allow flags after domains.
 	var domains []string
@@ -57,14 +61,14 @@ func run(args []string, out io.Writer, check runner.CheckFunc) int {
 		args = fs.Args()[1:]
 	}
 
-	if *file != "" {
-		fromFile, err := readDomains(*file)
+	for _, file := range files {
+		fromFile, err := readDomains(file)
 		if err != nil {
 			fmt.Fprintf(out, "pq-check: %v\n", err)
 			return 2
 		}
 		if len(fromFile) == 0 {
-			fmt.Fprintf(out, "pq-check: no domains in %s\n", *file)
+			fmt.Fprintf(out, "pq-check: no domains in %s\n", file)
 			return 2
 		}
 		domains = append(domains, fromFile...)
@@ -82,8 +86,8 @@ func run(args []string, out io.Writer, check runner.CheckFunc) int {
 	return 0
 }
 
-// readDomains reads one domain per line from path. Surrounding whitespace is
-// trimmed; blank lines and lines starting with # are ignored.
+// readDomains reads one domain per line from path. Surrounding whitespace and a
+// byte order mark are trimmed; blank lines and lines starting with # are ignored.
 func readDomains(path string) ([]string, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -93,7 +97,8 @@ func readDomains(path string) ([]string, error) {
 	var domains []string
 	s := bufio.NewScanner(f)
 	for s.Scan() {
-		line := strings.TrimSpace(s.Text())
+		// Files saved by some Windows tools start with a byte order mark.
+		line := strings.TrimSpace(strings.TrimPrefix(s.Text(), "\uFEFF"))
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
