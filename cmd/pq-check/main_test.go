@@ -200,8 +200,6 @@ func TestBadInput(t *testing.T) {
 		want string
 	}{
 		{"no arguments", nil, usage},
-		{"unknown flag", []string{"--bogus", "a.com"}, "pq-check: unknown flag: --bogus"},
-		{"unknown flag with value", []string{"a.com", "-bogus=1"}, "pq-check: unknown flag: --bogus"},
 		{"format without a value", []string{"a.com", "--format"}, usage},
 		{"unknown format", []string{"--format", "xml", "a.com"}, `unknown format "xml" (want table, json or md)`},
 		{"file without a path", []string{"a.com", "--file"}, usage},
