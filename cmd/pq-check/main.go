@@ -28,7 +28,7 @@ const version = "0.0.0-dev"
 const usage = "usage: pq-check <domain>... [--file <path>]... [--format table|json|md] [--fail-on-classical]"
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, func(ctx context.Context, domain string) probe.Result {
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, func(ctx context.Context, domain string) probe.Result {
 		return probe.Check(ctx, domain, probe.Options{})
 	}))
 }
@@ -36,10 +36,11 @@ func main() {
 // run is the testable entry point: it checks the domains named by args with
 // check and returns the process exit code. Results exit 0, or 1 with
 // --fail-on-classical when any result is not pq; a write failure exits 1; bad
-// input (unknown flag or format, unreadable file, no domains) exits 2.
-func run(args []string, out io.Writer, check runner.CheckFunc) int {
+// input (unknown flag or format, unreadable file, no domains) exits 2. Results
+// and --version go to stdout; the usage line and every message go to stderr.
+func run(args []string, stdout, stderr io.Writer, check runner.CheckFunc) int {
 	if len(args) == 1 && args[0] == "--version" {
-		fmt.Fprintf(out, "pq-check %s\n", version)
+		fmt.Fprintf(stdout, "pq-check %s\n", version)
 		return 0
 	}
 
@@ -57,7 +58,7 @@ func run(args []string, out io.Writer, check runner.CheckFunc) int {
 	var domains []string
 	for {
 		if err := fs.Parse(args); err != nil {
-			fmt.Fprintln(out, usage)
+			fmt.Fprintln(stderr, usage)
 			return 2
 		}
 		if fs.NArg() == 0 {
@@ -69,30 +70,30 @@ func run(args []string, out io.Writer, check runner.CheckFunc) int {
 
 	write, err := report.Lookup(*format)
 	if err != nil {
-		fmt.Fprintf(out, "pq-check: %v\n", err)
+		fmt.Fprintf(stderr, "pq-check: %v\n", err)
 		return 2
 	}
 
 	for _, file := range files {
 		fromFile, err := readDomains(file)
 		if err != nil {
-			fmt.Fprintf(out, "pq-check: %v\n", err)
+			fmt.Fprintf(stderr, "pq-check: %v\n", err)
 			return 2
 		}
 		if len(fromFile) == 0 {
-			fmt.Fprintf(out, "pq-check: no domains in %s\n", file)
+			fmt.Fprintf(stderr, "pq-check: no domains in %s\n", file)
 			return 2
 		}
 		domains = append(domains, fromFile...)
 	}
 	if len(domains) == 0 {
-		fmt.Fprintln(out, usage)
+		fmt.Fprintln(stderr, usage)
 		return 2
 	}
 
 	results := runner.Run(context.Background(), domains, runner.DefaultLimit, check)
-	if err := write(out, results); err != nil {
-		fmt.Fprintf(os.Stderr, "pq-check: %v\n", err)
+	if err := write(stdout, results); err != nil {
+		fmt.Fprintf(stderr, "pq-check: %v\n", err)
 		return 1
 	}
 	if *failOnClassical {

@@ -50,9 +50,12 @@ func table(t *testing.T, results ...probe.Result) string {
 }
 
 func TestVersion(t *testing.T) {
-	var out bytes.Buffer
-	if code := run([]string{"--version"}, &out, noCheck(t)); code != 0 {
+	var out, errOut bytes.Buffer
+	if code := run([]string{"--version"}, &out, &errOut, noCheck(t)); code != 0 {
 		t.Fatalf("exit code = %d, want 0", code)
+	}
+	if errOut.Len() != 0 {
+		t.Fatalf("stderr = %q, want it empty", errOut.String())
 	}
 	if !strings.HasPrefix(out.String(), "pq-check ") {
 		t.Fatalf("output = %q, want it to start with %q", out.String(), "pq-check ")
@@ -66,7 +69,7 @@ func TestManyArgsAndFile(t *testing.T) {
 	var mu sync.Mutex
 	var checked []string
 	var out bytes.Buffer
-	code := run([]string{"a.example.com", "--file", first, "b.example.com", "--file", second}, &out, func(_ context.Context, domain string) probe.Result {
+	code := run([]string{"a.example.com", "--file", first, "b.example.com", "--file", second}, &out, io.Discard, func(_ context.Context, domain string) probe.Result {
 		mu.Lock()
 		checked = append(checked, domain)
 		mu.Unlock()
@@ -107,15 +110,19 @@ func TestBadInput(t *testing.T) {
 		{"no domains with flag", []string{"--fail-on-classical"}, usage},
 		{"unreadable file with flag", []string{"--fail-on-classical", "--file", missing}, missing},
 		{"file with no domains with flag", []string{"--file", empty, "--fail-on-classical"}, "no domains in " + empty},
+		{"unreadable file after a domain", []string{"a.com", "--file", missing}, missing},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var out bytes.Buffer
-			if code := run(tt.args, &out, noCheck(t)); code != 2 {
+			var out, errOut bytes.Buffer
+			if code := run(tt.args, &out, &errOut, noCheck(t)); code != 2 {
 				t.Fatalf("exit code = %d, want 2", code)
 			}
-			if !strings.Contains(out.String(), tt.want) {
-				t.Fatalf("output = %q, want it to mention %q", out.String(), tt.want)
+			if !strings.Contains(errOut.String(), tt.want) {
+				t.Fatalf("stderr = %q, want it to mention %q", errOut.String(), tt.want)
+			}
+			if out.Len() != 0 {
+				t.Fatalf("stdout = %q, want it empty", out.String())
 			}
 		})
 	}
@@ -179,7 +186,7 @@ func TestHundredDomainsLocal(t *testing.T) {
 	}
 
 	var out bytes.Buffer
-	if code := run([]string{"--file", path}, &out, check); code != 0 {
+	if code := run([]string{"--file", path}, &out, io.Discard, check); code != 0 {
 		t.Fatalf("exit code = %d, want 0", code)
 	}
 	if peak > 10 {
@@ -232,9 +239,12 @@ func TestFormats(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var out, expected bytes.Buffer
-			if code := run(tt.args, &out, check); code != 0 {
+			var out, errOut, expected bytes.Buffer
+			if code := run(tt.args, &out, &errOut, check); code != 0 {
 				t.Fatalf("exit code = %d, want 0; output:\n%s", code, out.String())
+			}
+			if errOut.Len() != 0 {
+				t.Fatalf("stderr = %q, want it empty", errOut.String())
 			}
 			if err := tt.writer(&expected, want); err != nil {
 				t.Fatal(err)
@@ -290,7 +300,7 @@ func TestFailOnClassicalLocal(t *testing.T) {
 				args = append(args, "--fail-on-classical")
 			}
 			var out bytes.Buffer
-			if code := run(args, &out, check); code != tt.code {
+			if code := run(args, &out, io.Discard, check); code != tt.code {
 				t.Fatalf("exit code = %d, want %d; output:\n%s", code, tt.code, out.String())
 			}
 			var got struct{ Results []probe.Result }

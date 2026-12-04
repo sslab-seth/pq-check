@@ -15,6 +15,8 @@ go run ./cmd/pq-check --file domains.txt --fail-on-classical
 
 Name domains as arguments, in files with `--file` (repeatable; one domain per line; blank lines and lines starting with `#` are ignored), or both. For each domain it performs one TLS handshake to `<domain>:443`, giving up after 10 seconds, with at most 10 handshakes at a time. One domain failing never stops the others.
 
+A domain may be pasted as a URL, such as `https://example.com/path` or `example.com:443`: the bare domain is checked and shown. Anything else that is not a domain, such as another port, becomes an `error` row.
+
 By default it prints a table with a header row and one row per domain, in the order given (arguments first, then each file): the domain, the result (`pq`, `classical` or `error`), the negotiated key-exchange group, the TLS version, the certificate's signature algorithm, and for `error` the reason. Empty fields are `-`. `pq` means the group is a hybrid ML-KEM group such as `X25519MLKEM768`. The signature algorithm is shown for information only.
 
 ```
@@ -24,6 +26,8 @@ github.com      classical  X25519          TLS 1.3      ECDSA-SHA256    -
 ```
 
 Each result describes one handshake from Go's TLS client, nothing more.
+
+Results go to stdout. The usage line and messages about bad input go to stderr, so redirecting stdout to a file never captures them.
 
 ### Output formats
 
@@ -55,7 +59,7 @@ Every entry has all six fields; a field with no value is `""`.
 
 | Field | Meaning |
 | --- | --- |
-| `domain` | The domain as given. |
+| `domain` | The domain checked, without any `https://`, path or `:443` it was pasted with; for input that is not a domain, the input as given. |
 | `result` | `pq`, `classical` or `error`. |
 | `group` | The negotiated key-exchange group. |
 | `tls_version` | The negotiated TLS version. |
@@ -81,7 +85,7 @@ These names do not change once released; new fields may be added.
 | --- | --- |
 | `0` | The run completed. Without `--fail-on-classical` this holds for any mix of results; with it, every domain was `pq`. |
 | `1` | With `--fail-on-classical`, at least one domain was `classical` or `error`. |
-| `2` | The input can't be used: an unknown flag or format, an unreadable `--file`, a file with no domains, or no domains at all. It prints a message and makes no handshakes. |
+| `2` | The input can't be used: an unknown flag or format, an unreadable `--file`, a file with no domains, or no domains at all. It prints a message to stderr and makes no handshakes. |
 
 ```
 go run ./cmd/pq-check --file domains.txt --format md --fail-on-classical >> "$GITHUB_STEP_SUMMARY"

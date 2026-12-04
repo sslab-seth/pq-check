@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -115,5 +116,56 @@ func TestDefaultTimeout(t *testing.T) {
 	}
 	if got := (Options{}).timeout(); got != DefaultTimeout {
 		t.Fatalf("zero Options timeout = %s, want %s", got, DefaultTimeout)
+	}
+}
+
+func TestHost(t *testing.T) {
+	for _, in := range []string{
+		"example.com",
+		"https://example.com",
+		"HTTP://example.com/",
+		"example.com/path?q=1",
+		"https://example.com:443/a",
+		"example.com:443",
+		"example.com#top",
+	} {
+		if got, err := host(in); got != "example.com" || err != nil {
+			t.Errorf("host(%q) = %q, %v; want %q", in, got, err, "example.com")
+		}
+	}
+	for _, in := range []string{
+		"",
+		"https://",
+		"example.com:8443",
+		"user@example.com",
+		"[::1]",
+		"exa mple.com",
+	} {
+		if got, err := host(in); err == nil || !strings.Contains(err.Error(), "not a domain") {
+			t.Errorf("host(%q) = %q, %v; want a \"not a domain\" error", in, got, err)
+		}
+	}
+}
+
+func TestCheckPastedURL(t *testing.T) {
+	addr, roots := startTLS(t, tls.X25519MLKEM768)
+	got := Check(context.Background(), "https://a.example.com:443/path", Options{Addr: addr, RootCAs: roots})
+	if got.Domain != "a.example.com" || got.Status != StatusPQ {
+		t.Fatalf("Check = %+v, want domain a.example.com and pq", got)
+	}
+}
+
+func TestCheckNotADomain(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := l.Addr().String()
+	l.Close()
+
+	got := Check(context.Background(), "example.com:8443", Options{Addr: addr})
+	want := Result{Domain: "example.com:8443", Status: StatusError, Reason: "not a domain: example.com:8443"}
+	if got != want {
+		t.Fatalf("Check = %+v, want %+v (no dial)", got, want)
 	}
 }
