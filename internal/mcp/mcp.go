@@ -22,7 +22,12 @@ const checkDomainDescription = "Does one TLS handshake to <domain>:443 and repor
 
 // NewServer returns a server that reports version and exposes check_domain,
 // which answers with check. The caller chooses the transport and runs it.
+//
+// A client may send many tool calls at once, and the SDK handles them
+// concurrently, so every check the server runs shares one bound of
+// runner.DefaultLimit handshakes in flight.
 func NewServer(version string, check runner.CheckFunc) *sdk.Server {
+	check = limit(check, runner.DefaultLimit)
 	s := sdk.NewServer(&sdk.Implementation{Name: "pq-check", Version: version}, nil)
 	sdk.AddTool(s, &sdk.Tool{Name: "check_domain", Description: checkDomainDescription},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in checkDomainInput) (*sdk.CallToolResult, probe.Result, error) {
@@ -30,4 +35,15 @@ func NewServer(version string, check runner.CheckFunc) *sdk.Server {
 			return nil, check(ctx, in.Domain), nil
 		})
 	return s
+}
+
+// limit returns a CheckFunc that runs check at most n at a time across all its
+// callers.
+func limit(check runner.CheckFunc, n int) runner.CheckFunc {
+	sem := make(chan struct{}, n)
+	return func(ctx context.Context, domain string) probe.Result {
+		sem <- struct{}{}
+		defer func() { <-sem }()
+		return check(ctx, domain)
+	}
 }

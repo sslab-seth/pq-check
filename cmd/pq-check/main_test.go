@@ -438,10 +438,11 @@ func TestFailOnClassicalLocal(t *testing.T) {
 	}
 }
 
-// TestMCPMatchesJSON drives serveMCP over pipes, as a client on the other end
-// of stdin and stdout would, and checks that check_domain returns the same
-// fields and values as --format json for the same local TLS server. The client
-// parses every byte serveMCP writes to stdout, so stdout carries only protocol.
+// TestMCPMatchesJSON starts `pq-check mcp` through start over pipes, as a
+// client on the other end of stdin and stdout would, and checks that
+// check_domain returns the same fields and values as `pq-check --format json`
+// for the same local TLS server. The client parses every byte the server writes
+// to stdout, so stdout carries only protocol.
 func TestMCPMatchesJSON(t *testing.T) {
 	pq := tlsServer(t, tls.X25519MLKEM768)
 	classical := tlsServer(t, tls.X25519)
@@ -461,16 +462,16 @@ func TestMCPMatchesJSON(t *testing.T) {
 	stdoutR, stdoutW := io.Pipe()
 	var errOut bytes.Buffer
 	code := make(chan int, 1)
-	go func() { code <- serveMCP(ctx, nil, stdinR, stdoutW, &errOut, check) }()
+	go func() { code <- start([]string{"mcp"}, stdinR, stdoutW, &errOut, check) }()
 	cs, err := sdk.NewClient(&sdk.Implementation{Name: "test"}, nil).Connect(ctx, &sdk.IOTransport{Reader: stdoutR, Writer: stdinW}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	for domain := range addrs {
-		var out bytes.Buffer
-		if c := run([]string{"--format", "json", domain}, &out, io.Discard, check); c != 0 {
-			t.Fatalf("%s: run exit code = %d, want 0", domain, c)
+		out := &closeBuffer{}
+		if c := start([]string{"--format", "json", domain}, io.NopCloser(strings.NewReader("")), out, io.Discard, check); c != 0 {
+			t.Fatalf("%s: --format json exit code = %d, want 0", domain, c)
 		}
 		var cli struct{ Results []map[string]any }
 		if err := json.Unmarshal(out.Bytes(), &cli); err != nil {
@@ -500,10 +501,10 @@ func TestMCPMatchesJSON(t *testing.T) {
 	select {
 	case c := <-code:
 		if c != 0 {
-			t.Fatalf("serveMCP exit code = %d, want 0; stderr: %q", c, errOut.String())
+			t.Fatalf("mcp exit code = %d, want 0; stderr: %q", c, errOut.String())
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("serveMCP did not return after the client disconnected")
+		t.Fatal("pq-check mcp did not return after the client disconnected")
 	}
 	if errOut.Len() != 0 {
 		t.Fatalf("stderr = %q, want it empty", errOut.String())
@@ -511,16 +512,20 @@ func TestMCPMatchesJSON(t *testing.T) {
 }
 
 func TestMCPExtraArgs(t *testing.T) {
-	stdout := &closeBuffer{}
-	var errOut bytes.Buffer
-	if code := serveMCP(context.Background(), []string{"example.com"}, io.NopCloser(strings.NewReader("")), stdout, &errOut, noCheck(t)); code != 2 {
-		t.Fatalf("exit code = %d, want 2", code)
-	}
-	if stdout.Len() != 0 {
-		t.Fatalf("stdout = %q, want it empty", stdout.String())
-	}
-	if !strings.Contains(errOut.String(), "mcp takes no arguments") {
-		t.Fatalf("stderr = %q, want it to say mcp takes no arguments", errOut.String())
+	for _, args := range [][]string{{"mcp", "example.com"}, {"mcp", "--help"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			stdout := &closeBuffer{}
+			var errOut bytes.Buffer
+			if code := start(args, io.NopCloser(strings.NewReader("")), stdout, &errOut, noCheck(t)); code != 2 {
+				t.Fatalf("exit code = %d, want 2", code)
+			}
+			if stdout.Len() != 0 {
+				t.Fatalf("stdout = %q, want it empty", stdout.String())
+			}
+			if want := "pq-check: mcp takes no arguments\n"; errOut.String() != want {
+				t.Fatalf("stderr = %q, want %q", errOut.String(), want)
+			}
+		})
 	}
 }
 

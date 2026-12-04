@@ -81,22 +81,29 @@ func defaultCheck(ctx context.Context, domain string) probe.Result {
 }
 
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "mcp" {
-		os.Exit(serveMCP(context.Background(), os.Args[2:], os.Stdin, os.Stdout, os.Stderr, defaultCheck))
+	os.Exit(start(os.Args[1:], os.Stdin, os.Stdout, os.Stderr, defaultCheck))
+}
+
+// start is the testable entry point: it picks the mode from args, runs it with
+// check and returns the process exit code. "mcp" as the first argument serves
+// MCP (serveMCP); anything else is the CLI (run).
+func start(args []string, stdin io.ReadCloser, stdout io.WriteCloser, stderr io.Writer, check runner.CheckFunc) int {
+	if len(args) > 0 && args[0] == "mcp" {
+		return serveMCP(args[1:], stdin, stdout, stderr, check)
 	}
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, defaultCheck))
+	return run(args, stdout, stderr, check)
 }
 
 // serveMCP runs the MCP server over stdin and stdout until the client
 // disconnects, answering tool calls with check. Only the protocol is written
 // to stdout; messages go to stderr. It exits 0 when the client disconnects, 2
 // when given any argument, and 3 when the connection fails.
-func serveMCP(ctx context.Context, args []string, stdin io.ReadCloser, stdout io.WriteCloser, stderr io.Writer, check runner.CheckFunc) int {
+func serveMCP(args []string, stdin io.ReadCloser, stdout io.WriteCloser, stderr io.Writer, check runner.CheckFunc) int {
 	if len(args) > 0 {
-		fmt.Fprintf(stderr, "pq-check: mcp takes no arguments\n%s\n", usage)
+		fmt.Fprintln(stderr, "pq-check: mcp takes no arguments")
 		return 2
 	}
-	err := pqmcp.NewServer(currentVersion(), check).Run(ctx, &sdk.IOTransport{Reader: stdin, Writer: stdout})
+	err := pqmcp.NewServer(currentVersion(), check).Run(context.Background(), &sdk.IOTransport{Reader: stdin, Writer: stdout})
 	if err != nil {
 		fmt.Fprintf(stderr, "pq-check: mcp: %v\n", err)
 		return 3
@@ -104,7 +111,7 @@ func serveMCP(ctx context.Context, args []string, stdin io.ReadCloser, stdout io
 	return 0
 }
 
-// run is the testable entry point: it checks the domains named by args with
+// run is the CLI mode: it checks the domains named by args with
 // check and returns the process exit code. Results exit 0, or 1 with
 // --fail-on-classical when any result is not pq; bad input (unknown flag or
 // format, unreadable file, no domains) exits 2; a failure to write the output

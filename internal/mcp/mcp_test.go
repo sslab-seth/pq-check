@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log"
 	"maps"
@@ -12,12 +13,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/sslab-seth/pq-check/internal/probe"
+	"github.com/sslab-seth/pq-check/internal/runner"
 )
 
 // tlsServer starts a local TLS server that allows only curve for key exchange.
@@ -158,5 +161,41 @@ func TestCheckDomainLocal(t *testing.T) {
 				t.Fatalf("result = %+v, want TLS 1.3, a signature algorithm and no reason", r)
 			}
 		})
+	}
+}
+
+// TestCheckDomainConcurrencyLimit sends many check_domain calls at once and
+// checks that no more than runner.DefaultLimit checks are in flight together.
+func TestCheckDomainConcurrencyLimit(t *testing.T) {
+	const calls = 3 * runner.DefaultLimit
+	var mu sync.Mutex
+	var inFlight, peak int
+	cs := connect(t, func(_ context.Context, domain string) probe.Result {
+		mu.Lock()
+		inFlight++
+		peak = max(peak, inFlight)
+		mu.Unlock()
+		time.Sleep(20 * time.Millisecond)
+		mu.Lock()
+		inFlight--
+		mu.Unlock()
+		return probe.Result{Domain: domain, Status: probe.StatusPQ}
+	})
+
+	var wg sync.WaitGroup
+	for i := range calls {
+		wg.Go(func() {
+			_, err := cs.CallTool(context.Background(), &sdk.CallToolParams{
+				Name:      "check_domain",
+				Arguments: map[string]any{"domain": fmt.Sprintf("d%02d.example.com", i)},
+			})
+			if err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if peak > runner.DefaultLimit {
+		t.Fatalf("peak checks in flight = %d, want at most %d", peak, runner.DefaultLimit)
 	}
 }
