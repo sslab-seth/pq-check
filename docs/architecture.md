@@ -1,7 +1,7 @@
 # Architecture
 
 ## Stack
-- Go 1.26 or newer (standard library first), `go test`, `go vet`. MIT license.
+- Go 1.26 or newer (standard library first; the only direct outside module is the official MCP Go SDK, for `pq-check mcp`), `go test`, `go vet`. MIT license.
 - Why: a spike on 2026-12-04 showed Go's `crypto/tls` reliably reports the negotiated key-exchange group (`X25519MLKEM768` versus `X25519`) with no OpenSSL dependency. Bun's TLS returned an empty value for hybrid groups, and the system OpenSSL 3.0 can't offer ML-KEM at all. Go also builds one static binary per platform.
 - Go version: `go.mod` sets the minimum, 1.26, the first release with the hybrid ML-KEM group constants `tls.SecP256r1MLKEM768` and `tls.SecP384r1MLKEM1024`. CI installs that version from `go.mod`, so it tests the minimum. The owner's workspace `mise.toml` may pin a newer one.
 
@@ -15,14 +15,14 @@
   - Local build: `go build -o dist/ ./cmd/pq-check` in a git checkout prints a pseudo-version for the commit, with `+dirty` when there are uncommitted changes. It prints `0.0.0-dev` when Go records no version, for example outside a git checkout or with `-buildvcs=false`.
 - Test everything: `go vet ./... && go test ./...`. CI runs exactly this on Linux and Windows.
 - The bet's command: `go run ./cmd/stats`
-- No server and no health endpoint. Phase 4's MCP mode talks over stdio: `pq-check mcp`.
+- No server and no health endpoint. `pq-check mcp` runs an MCP server over stdio for AI assistants (Phase 4): stdout carries only the protocol, messages go to stderr, and it exits 0 when the client disconnects.
 
 ## Shape
 - `cmd/pq-check/`: the CLI entry. Parses arguments, reads the domain list, runs the probe on it through the runner, hands results to a reporter, sets the exit code.
 - `internal/probe/`: one TLS handshake to `<domain>:443` with SNI, a timeout, and the default client key-share preferences (which offer hybrid ML-KEM). Returns a result: domain, status (`pq`, `classical`, `error`), group name, TLS version, certificate signature algorithm, error reason. "pq" means the negotiated group is a hybrid ML-KEM group; the list of such groups lives in one place in this package.
 - `internal/report/`: formats results as a table, JSON or Markdown. The JSON fields are the contract that Phase 4's MCP tools also return.
 - `internal/runner/` (Phase 2): bounded concurrency (default 10 at once), one result per domain, order preserved.
-- `internal/mcp/` (Phase 4): the MCP server exposing `check_domain` and `check_domains`.
+- `internal/mcp/` (Phase 4): the MCP server exposing `check_domain` (and, next, `check_domains`). Each tool runs the probe through a `runner.CheckFunc` and returns `probe.Result` itself, so its output is the `--format json` record. Built on the official Go SDK, `github.com/modelcontextprotocol/go-sdk`, the project's only direct outside module.
 - `cmd/stats/`: the bet's command. Reads GitHub's traffic and stargazer counts for `sslab-seth/pq-check`, merges the daily counts into a history file, and prints the bet's line.
 - Tests are `*_test.go` beside the code. Probe tests start local TLS servers (via `httptest` or `tls.Listen` on 127.0.0.1) restricted to a hybrid ML-KEM group or to a classical group, plus a closed port for errors.
 
@@ -37,5 +37,4 @@
 - Releases: `.github/workflows/release.yml` cross-compiles linux/amd64, linux/arm64, darwin/amd64, darwin/arm64 and windows/amd64 with plain `go build`, packages each (tar.gz, zip for Windows) with a `checksums.txt` of SHA-256 sums, and on a `v*` tag attaches them to a GitHub release for that tag. Pull requests run the same build with version `v0.0.0-dryrun` and publish nothing.
 
 ## Decisions deferred
-- Which MCP library to use for Phase 4 (the official Go SDK is the default choice). Settle when Phase 4 is filed.
 - Whether to also report the server's group preference by offering only classical groups in a second handshake. Out of v0.1 (one handshake per domain).
