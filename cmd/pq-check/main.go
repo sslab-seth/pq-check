@@ -1,20 +1,28 @@
-// Command pq-check reports whether a domain negotiates post-quantum (hybrid
-// ML-KEM) TLS key exchange. It performs one TLS handshake to <domain>:443 and
-// prints one line: the domain, the result (pq, classical or error), the
-// negotiated group and the TLS version, or why the check failed.
+// Command pq-check reports whether domains negotiate post-quantum (hybrid
+// ML-KEM) TLS key exchange. It takes domains as arguments and/or from a file
+// (--file, one per line), performs one TLS handshake to <domain>:443 for each,
+// at most runner.DefaultLimit at a time, and prints a table in input order:
+// the domain, the result (pq, classical or error), the negotiated group, the
+// TLS version, the certificate's signature algorithm, or why the check failed.
 package main
 
 import (
+	"bufio"
 	"context"
+	"flag"
 	"fmt"
 	"io"
 	"os"
 	"strings"
 
 	"github.com/sslab-seth/pq-check/internal/probe"
+	"github.com/sslab-seth/pq-check/internal/report"
+	"github.com/sslab-seth/pq-check/internal/runner"
 )
 
 const version = "0.0.0-dev"
+
+const usage = "usage: pq-check <domain>... [--file <path>]..."
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, func(ctx context.Context, domain string) probe.Result {
@@ -22,26 +30,79 @@ func main() {
 	}))
 }
 
-// run is the testable entry point: it checks the domain with check and returns
-// the process exit code. A result of any status exits 0.
-func run(args []string, out io.Writer, check func(ctx context.Context, domain string) probe.Result) int {
+// run is the testable entry point: it checks the domains named by args with
+// check and returns the process exit code. Results of any status exit 0; bad
+// input (unknown flag, unreadable file, no domains) exits 2.
+func run(args []string, out io.Writer, check runner.CheckFunc) int {
 	if len(args) == 1 && args[0] == "--version" {
 		fmt.Fprintf(out, "pq-check %s\n", version)
 		return 0
 	}
-	if len(args) != 1 || strings.HasPrefix(args[0], "-") {
-		fmt.Fprintln(out, "usage: pq-check <domain>")
+
+	fs := flag.NewFlagSet("pq-check", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	var files []string
+	fs.Func("file", "read domains from `path`, one per line; may be repeated", func(path string) error {
+		files = append(files, path)
+		return nil
+	})
+	// flag stops at the first non-flag argument, so parse again after each
+	// domain to allow flags after domains.
+	var domains []string
+	for {
+		if err := fs.Parse(args); err != nil {
+			fmt.Fprintln(out, usage)
+			return 2
+		}
+		if fs.NArg() == 0 {
+			break
+		}
+		domains = append(domains, fs.Arg(0))
+		args = fs.Args()[1:]
+	}
+
+	for _, file := range files {
+		fromFile, err := readDomains(file)
+		if err != nil {
+			fmt.Fprintf(out, "pq-check: %v\n", err)
+			return 2
+		}
+		if len(fromFile) == 0 {
+			fmt.Fprintf(out, "pq-check: no domains in %s\n", file)
+			return 2
+		}
+		domains = append(domains, fromFile...)
+	}
+	if len(domains) == 0 {
+		fmt.Fprintln(out, usage)
 		return 2
 	}
-	fmt.Fprintln(out, formatLine(check(context.Background(), args[0])))
+
+	results := runner.Run(context.Background(), domains, runner.DefaultLimit, check)
+	if err := report.Table(out, results); err != nil {
+		fmt.Fprintf(os.Stderr, "pq-check: %v\n", err)
+		return 1
+	}
 	return 0
 }
 
-// formatLine renders a result as one tab-separated line:
-// domain, status, group, version, and for an error, "-" placeholders and the reason.
-func formatLine(r probe.Result) string {
-	if r.Status == probe.StatusError {
-		return strings.Join([]string{r.Domain, string(r.Status), "-", "-", r.Reason}, "\t")
+// readDomains reads one domain per line from path. Surrounding whitespace and a
+// byte order mark are trimmed; blank lines and lines starting with # are ignored.
+func readDomains(path string) ([]string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
 	}
-	return strings.Join([]string{r.Domain, string(r.Status), r.Group, r.Version}, "\t")
+	defer f.Close()
+	var domains []string
+	s := bufio.NewScanner(f)
+	for s.Scan() {
+		// Files saved by some Windows tools start with a byte order mark.
+		line := strings.TrimSpace(strings.TrimPrefix(s.Text(), "\uFEFF"))
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		domains = append(domains, line)
+	}
+	return domains, s.Err()
 }

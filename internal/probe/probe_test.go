@@ -43,7 +43,7 @@ func TestCheckGroups(t *testing.T) {
 		t.Run(tt.group, func(t *testing.T) {
 			addr, roots := startTLS(t, tt.curve)
 			got := Check(context.Background(), "example.com", Options{Addr: addr, RootCAs: roots})
-			want := Result{Domain: "example.com", Status: tt.status, Group: tt.group, Version: "TLS 1.3"}
+			want := Result{Domain: "example.com", Status: tt.status, Group: tt.group, Version: "TLS 1.3", SignatureAlgorithm: "SHA256-RSA"}
 			if got != want {
 				t.Fatalf("Check = %+v, want %+v", got, want)
 			}
