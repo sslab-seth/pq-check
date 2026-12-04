@@ -144,6 +144,44 @@ pq-check --file domains.txt --format md --fail-on-classical >> "$GITHUB_STEP_SUM
 
 If stdout is a pipe whose reader goes away (for example `| head`), the process ends the usual Unix way (SIGPIPE, exit 141 on Linux and macOS).
 
+## Ask your AI assistant
+
+`pq-check mcp` runs pq-check as a Model Context Protocol (MCP) server over stdin and stdout, so an AI assistant can run the same checks for you.
+
+In Claude Code:
+
+```
+claude mcp add pq-check -- pq-check mcp
+```
+
+In other MCP clients, add it to the client's server configuration:
+
+```json
+{
+  "mcpServers": {
+    "pq-check": {
+      "command": "pq-check",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+`pq-check` must be on your `PATH`; otherwise give the full path to the binary as the command.
+
+The server has two tools:
+
+| Tool | Input | Returns |
+| --- | --- | --- |
+| `check_domain` | `{"domain": "cloudflare.com"}` | One entry with the six fields described under [Output formats](#output-formats). |
+| `check_domains` | `{"domains": ["cloudflare.com", "github.com"]}` | `{"results": [...]}`, the same as `--format json`: one entry per domain, in the order given, with at most 10 handshakes at a time. |
+
+`check_domains` accepts 1 to 100 domains per call. Outside that range it makes no handshakes and returns an error that states the limit; split a longer list across calls.
+
+Then ask, for example:
+
+> Which of these domains already use post-quantum key exchange: cloudflare.com, github.com, example.org?
+
 ## How it differs
 
 Cloudflare offers a single-site checker in the browser, and other open-source tools such as `pqready` and `pqcheck` scan source code, dependencies or certificates for post-quantum readiness. pq-check is a single Go binary focused on one question: which hybrid ML-KEM group (if any) each of many domains negotiates, with CI-friendly exit codes and output you can diff. It gives no readiness score.
