@@ -26,7 +26,9 @@ import (
 	"github.com/sslab-seth/pq-check/internal/runner"
 )
 
-const version = "0.0.0-dev"
+// version is what --version prints. Release builds set it to the tag with
+// -ldflags "-X main.version=<tag>"; every other build prints 0.0.0-dev.
+var version = "0.0.0-dev"
 
 const usage = "usage: pq-check <domain>... [--file <path>]... [--format table|json|md] [--fail-on-classical]"
 

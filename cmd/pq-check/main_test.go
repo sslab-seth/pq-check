@@ -14,7 +14,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -64,6 +66,36 @@ func TestVersion(t *testing.T) {
 				t.Fatalf("output = %q, want %q", out.String(), want)
 			}
 		})
+	}
+}
+
+func TestVersionDefault(t *testing.T) {
+	if version != "0.0.0-dev" {
+		t.Fatalf("version = %q, want 0.0.0-dev for a build that does not set it", version)
+	}
+}
+
+// TestVersionSetAtBuildTime builds the command the way a release does and
+// checks that --version prints the version given at link time.
+func TestVersionSetAtBuildTime(t *testing.T) {
+	gobin, err := exec.LookPath("go")
+	if err != nil {
+		t.Skip("go not found")
+	}
+	bin := filepath.Join(t.TempDir(), "pq-check")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
+	build := exec.Command(gobin, "build", "-o", bin, "-ldflags", "-X main.version=v9.9.9-test", ".")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
+	}
+	out, err := exec.Command(bin, "--version").Output()
+	if err != nil {
+		t.Fatalf("%s --version: %v", bin, err)
+	}
+	if want := "pq-check v9.9.9-test\n"; string(out) != want {
+		t.Fatalf("output = %q, want %q", out, want)
 	}
 }
 
