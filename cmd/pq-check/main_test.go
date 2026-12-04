@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log"
@@ -103,6 +104,9 @@ func TestBadInput(t *testing.T) {
 		{"file without a path", []string{"a.com", "--file"}, usage},
 		{"unreadable file", []string{"--file", missing}, missing},
 		{"file with no domains", []string{"--file", empty}, "no domains in " + empty},
+		{"no domains with flag", []string{"--fail-on-classical"}, usage},
+		{"unreadable file with flag", []string{"--fail-on-classical", "--file", missing}, missing},
+		{"file with no domains with flag", []string{"--file", empty, "--fail-on-classical"}, "no domains in " + empty},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -117,25 +121,39 @@ func TestBadInput(t *testing.T) {
 	}
 }
 
+// tlsServer starts a local TLS server that allows only curve for key exchange.
+// httptest's certificate covers *.example.com.
+func tlsServer(t *testing.T, curve tls.CurveID) *httptest.Server {
+	t.Helper()
+	s := httptest.NewUnstartedServer(http.NotFoundHandler())
+	s.TLS = &tls.Config{CurvePreferences: []tls.CurveID{curve}}
+	s.Config.ErrorLog = log.New(io.Discard, "", 0)
+	s.StartTLS()
+	t.Cleanup(s.Close)
+	return s
+}
+
+// closedAddr returns a 127.0.0.1 address where nothing is listening.
+func closedAddr(t *testing.T) string {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := l.Addr().String()
+	l.Close()
+	return addr
+}
+
 // TestHundredDomainsLocal checks a file of 100 domains end to end with real
 // handshakes against a local TLS server, one of them routed to a closed port.
 // httptest's certificate covers *.example.com, so each name is distinct and
 // still verifies.
 func TestHundredDomainsLocal(t *testing.T) {
-	s := httptest.NewUnstartedServer(http.NotFoundHandler())
-	s.TLS = &tls.Config{CurvePreferences: []tls.CurveID{tls.X25519MLKEM768}}
-	s.Config.ErrorLog = log.New(io.Discard, "", 0)
-	s.StartTLS()
-	t.Cleanup(s.Close)
+	s := tlsServer(t, tls.X25519MLKEM768)
 	roots := x509.NewCertPool()
 	roots.AddCert(s.Certificate())
-
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	closed := l.Addr().String()
-	l.Close()
+	closed := closedAddr(t)
 
 	const failing = "d042.example.com"
 	var domains []string
@@ -223,6 +241,72 @@ func TestFormats(t *testing.T) {
 			}
 			if out.String() != expected.String() {
 				t.Fatalf("output:\n%s\nwant:\n%s", out.String(), expected.String())
+			}
+		})
+	}
+}
+
+// TestFailOnClassicalLocal checks exit codes with real handshakes against local
+// TLS servers: one allowing only a hybrid ML-KEM group, one allowing only a
+// classical group, and a closed port. Whatever the exit code, the full report
+// is printed first.
+func TestFailOnClassicalLocal(t *testing.T) {
+	pq := tlsServer(t, tls.X25519MLKEM768)
+	classical := tlsServer(t, tls.X25519)
+	roots := x509.NewCertPool()
+	roots.AddCert(pq.Certificate())
+	roots.AddCert(classical.Certificate())
+	addrs := map[string]string{
+		"pq1.example.com":       pq.Listener.Addr().String(),
+		"pq2.example.com":       pq.Listener.Addr().String(),
+		"classical.example.com": classical.Listener.Addr().String(),
+		"down.example.com":      closedAddr(t),
+	}
+	want := map[string]probe.Status{
+		"pq1.example.com":       probe.StatusPQ,
+		"pq2.example.com":       probe.StatusPQ,
+		"classical.example.com": probe.StatusClassical,
+		"down.example.com":      probe.StatusError,
+	}
+	check := func(ctx context.Context, domain string) probe.Result {
+		return probe.Check(ctx, domain, probe.Options{Addr: addrs[domain], RootCAs: roots, Timeout: 2 * time.Second})
+	}
+
+	tests := []struct {
+		name    string
+		domains []string
+		flag    bool // --fail-on-classical, placed after the domains
+		code    int
+	}{
+		{"all pq, flag", []string{"pq1.example.com", "pq2.example.com"}, true, 0},
+		{"pq and classical, flag", []string{"pq1.example.com", "classical.example.com"}, true, 1},
+		{"pq and down, flag", []string{"pq1.example.com", "down.example.com"}, true, 1},
+		{"mixed, no flag", []string{"pq1.example.com", "classical.example.com", "down.example.com"}, false, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			args := append([]string{"--format", "json"}, tt.domains...)
+			if tt.flag {
+				args = append(args, "--fail-on-classical")
+			}
+			var out bytes.Buffer
+			if code := run(args, &out, check); code != tt.code {
+				t.Fatalf("exit code = %d, want %d; output:\n%s", code, tt.code, out.String())
+			}
+			var got struct{ Results []probe.Result }
+			if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+				t.Fatalf("output is not JSON: %v\n%s", err, out.String())
+			}
+			if len(got.Results) != len(tt.domains) {
+				t.Fatalf("got %d results, want %d:\n%s", len(got.Results), len(tt.domains), out.String())
+			}
+			for i, r := range got.Results {
+				if r.Domain != tt.domains[i] || r.Status != want[r.Domain] {
+					t.Fatalf("result %d is %s %s, want %s %s (input order)", i, r.Domain, r.Status, tt.domains[i], want[tt.domains[i]])
+				}
+				if r.Status == probe.StatusError && r.Reason == "" {
+					t.Fatalf("result %d is an error with no reason", i)
+				}
 			}
 		})
 	}

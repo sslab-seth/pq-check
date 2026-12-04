@@ -5,6 +5,8 @@
 // input order as a table, JSON or Markdown (--format; table is the default):
 // the domain, the result (pq, classical or error), the negotiated group, the
 // TLS version, the certificate's signature algorithm, or why the check failed.
+// With --fail-on-classical it exits 1 when any domain is classical or error,
+// after printing the full output.
 package main
 
 import (
@@ -23,7 +25,7 @@ import (
 
 const version = "0.0.0-dev"
 
-const usage = "usage: pq-check <domain>... [--file <path>]... [--format table|json|md]"
+const usage = "usage: pq-check <domain>... [--file <path>]... [--format table|json|md] [--fail-on-classical]"
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, func(ctx context.Context, domain string) probe.Result {
@@ -32,7 +34,8 @@ func main() {
 }
 
 // run is the testable entry point: it checks the domains named by args with
-// check and returns the process exit code. Results of any status exit 0; bad
+// check and returns the process exit code. Results exit 0, or 1 with
+// --fail-on-classical when any result is not pq; a write failure exits 1; bad
 // input (unknown flag or format, unreadable file, no domains) exits 2.
 func run(args []string, out io.Writer, check runner.CheckFunc) int {
 	if len(args) == 1 && args[0] == "--version" {
@@ -48,6 +51,7 @@ func run(args []string, out io.Writer, check runner.CheckFunc) int {
 		return nil
 	})
 	format := fs.String("format", report.DefaultFormat, "output `format`")
+	failOnClassical := fs.Bool("fail-on-classical", false, "exit 1 when any domain is not pq")
 	// flag stops at the first non-flag argument, so parse again after each
 	// domain to allow flags after domains.
 	var domains []string
@@ -90,6 +94,13 @@ func run(args []string, out io.Writer, check runner.CheckFunc) int {
 	if err := write(out, results); err != nil {
 		fmt.Fprintf(os.Stderr, "pq-check: %v\n", err)
 		return 1
+	}
+	if *failOnClassical {
+		for _, r := range results {
+			if r.Status != probe.StatusPQ {
+				return 1
+			}
+		}
 	}
 	return 0
 }
