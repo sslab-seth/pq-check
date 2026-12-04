@@ -7,11 +7,12 @@
 // TLS version, the certificate's signature algorithm, or why the check failed.
 // With --fail-on-classical it exits 1 when any domain is classical or error,
 // after printing the full output. --help lists the flags and --version prints
-// the version; both exit 0.
+// the version; both exit 0 unless writing them fails.
 package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -62,6 +63,11 @@ func currentVersion() string {
 
 const usage = "usage: pq-check <domain>... [--file <path>]... [--format table|json|md] [--fail-on-classical]"
 
+// unknownFlagPrefix is how Go's flag package starts the error for a flag that
+// is not defined ($GOROOT/src/flag/flag.go, parseOne); the flag's name follows.
+// TestUnknownFlag fails if the text changes.
+const unknownFlagPrefix = "flag provided but not defined: -"
+
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, func(ctx context.Context, domain string) probe.Result {
 		return probe.Check(ctx, domain, probe.Options{})
@@ -71,10 +77,20 @@ func main() {
 // run is the testable entry point: it checks the domains named by args with
 // check and returns the process exit code. Results exit 0, or 1 with
 // --fail-on-classical when any result is not pq; bad input (unknown flag or
-// format, unreadable file, no domains) exits 2; a failure to write the results
-// exits 3. --help and --version exit 0. Results, --help and --version go to
-// stdout; the usage line and every message about a failure go to stderr.
+// format, unreadable file, no domains) exits 2; a failure to write the output
+// (results, --help or --version) exits 3. --help and --version otherwise exit
+// 0. Results, --help and --version go to stdout; the usage line and every
+// message about a failure go to stderr.
 func run(args []string, stdout, stderr io.Writer, check runner.CheckFunc) int {
+	// finish returns code, unless writing stdout failed: that exits 3 whatever
+	// code would have followed.
+	finish := func(writeErr error, code int) int {
+		if writeErr != nil {
+			fmt.Fprintf(stderr, "pq-check: %v\n", writeErr)
+			return 3
+		}
+		return code
+	}
 	fs := flag.NewFlagSet("pq-check", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	var files []string
@@ -91,8 +107,10 @@ func run(args []string, stdout, stderr io.Writer, check runner.CheckFunc) int {
 	for {
 		if err := fs.Parse(args); err != nil {
 			if errors.Is(err, flag.ErrHelp) {
-				printHelp(stdout, fs)
-				return 0
+				return finish(printHelp(stdout, fs), 0)
+			}
+			if name, ok := strings.CutPrefix(err.Error(), unknownFlagPrefix); ok {
+				fmt.Fprintf(stderr, "pq-check: unknown flag: --%s\n", name)
 			}
 			fmt.Fprintln(stderr, usage)
 			return 2
@@ -104,8 +122,8 @@ func run(args []string, stdout, stderr io.Writer, check runner.CheckFunc) int {
 		args = fs.Args()[1:]
 	}
 	if *showVersion {
-		fmt.Fprintf(stdout, "pq-check %s\n", currentVersion())
-		return 0
+		_, writeErr := fmt.Fprintf(stdout, "pq-check %s\n", currentVersion())
+		return finish(writeErr, 0)
 	}
 
 	write, err := report.Lookup(*format)
@@ -132,24 +150,24 @@ func run(args []string, stdout, stderr io.Writer, check runner.CheckFunc) int {
 	}
 
 	results := runner.Run(context.Background(), domains, runner.DefaultLimit, check)
-	if err := write(stdout, results); err != nil {
-		fmt.Fprintf(stderr, "pq-check: %v\n", err)
-		return 3
-	}
+	code := 0
 	if *failOnClassical {
 		for _, r := range results {
 			if r.Status != probe.StatusPQ {
-				return 1
+				code = 1
+				break
 			}
 		}
 	}
-	return 0
+	return finish(write(stdout, results), code)
 }
 
-// printHelp writes the usage line and one line per flag registered on fs.
-func printHelp(w io.Writer, fs *flag.FlagSet) {
-	fmt.Fprintf(w, "%s\n\nReports whether each domain negotiates post-quantum (hybrid ML-KEM) TLS key exchange.\n\nflags:\n", usage)
-	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+// printHelp writes the usage line and one line per flag registered on fs, in a
+// single write whose error it returns.
+func printHelp(w io.Writer, fs *flag.FlagSet) error {
+	var buf bytes.Buffer
+	fmt.Fprintf(&buf, "%s\n\nReports whether each domain negotiates post-quantum (hybrid ML-KEM) TLS key exchange.\n\nflags:\n", usage)
+	tw := tabwriter.NewWriter(&buf, 0, 0, 2, ' ', 0)
 	fs.VisitAll(func(f *flag.Flag) {
 		value, desc := flag.UnquoteUsage(f)
 		if value != "" {
@@ -158,6 +176,8 @@ func printHelp(w io.Writer, fs *flag.FlagSet) {
 		fmt.Fprintf(tw, "  --%s%s\t%s\n", f.Name, value, desc)
 	})
 	tw.Flush()
+	_, err := w.Write(buf.Bytes())
+	return err
 }
 
 // readDomains reads one domain per line from path. Surrounding whitespace and a
