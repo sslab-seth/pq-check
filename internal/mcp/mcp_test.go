@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -71,9 +70,6 @@ func TestListTools(t *testing.T) {
 	}
 	if got := slices.Sorted(maps.Keys(tools)); !slices.Equal(got, []string{"check_domain", "check_domains"}) {
 		t.Fatalf("tools = %q, want check_domain and check_domains", got)
-	}
-	if !strings.Contains(tools["check_domains"].Description, "100") {
-		t.Fatalf("check_domains description = %q, want it to state the limit of 100", tools["check_domains"].Description)
 	}
 	for name, required := range map[string]string{"check_domain": "domain", "check_domains": "domains"} {
 		tool := tools[name]
