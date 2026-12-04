@@ -8,8 +8,11 @@
 ## How it runs
 - Install dependencies: `go mod download`
 - Run: `go run ./cmd/pq-check <domain> [more domains] [--file domains.txt] [--format table|json|md] [--fail-on-classical]`
-- Build: `go build -o dist/ ./cmd/pq-check`. `--version` then prints `0.0.0-dev`.
-- Release build: `go build -ldflags "-X main.version=vX.Y.Z" ./cmd/pq-check` sets what `--version` prints.
+- Build: `go build -o dist/ ./cmd/pq-check`.
+- What `--version` prints depends on the build:
+  - Release build: `go build -ldflags "-X main.version=vX.Y.Z" ./cmd/pq-check` prints `vX.Y.Z`. The `-X` value always wins.
+  - `go install github.com/sslab-seth/pq-check/cmd/pq-check@vX.Y.Z` (or `@latest`) prints the module version Go recorded: `vX.Y.Z`, or a pseudo-version such as `v0.0.0-20261204155058-39df2e941477` when no tag exists yet.
+  - Local build: `go build -o dist/ ./cmd/pq-check` in a git checkout prints a pseudo-version for the commit, with `+dirty` when there are uncommitted changes. It prints `0.0.0-dev` when Go records no version, for example outside a git checkout or with `-buildvcs=false`.
 - Test everything: `go vet ./... && go test ./...`. CI runs exactly this on Linux and Windows.
 - The bet's command: `go run ./cmd/stats`
 - No server and no health endpoint. Phase 4's MCP mode talks over stdio: `pq-check mcp`.

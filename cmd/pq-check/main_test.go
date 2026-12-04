@@ -62,16 +62,25 @@ func TestVersion(t *testing.T) {
 			if errOut.Len() != 0 {
 				t.Fatalf("stderr = %q, want it empty", errOut.String())
 			}
-			if want := "pq-check " + version + "\n"; out.String() != want {
+			if want := "pq-check " + currentVersion() + "\n"; out.String() != want {
 				t.Fatalf("output = %q, want %q", out.String(), want)
 			}
 		})
 	}
 }
 
-func TestVersionDefault(t *testing.T) {
-	if version != "0.0.0-dev" {
-		t.Fatalf("version = %q, want 0.0.0-dev for a build that does not set it", version)
+func TestChooseVersion(t *testing.T) {
+	for _, c := range []struct{ linked, module, want string }{
+		{"v9.9.9", "v0.1.0", "v9.9.9"},
+		{"v9.9.9", "", "v9.9.9"},
+		{"", "v0.1.0", "v0.1.0"},
+		{"", "v0.0.0-20261204155058-39df2e941477", "v0.0.0-20261204155058-39df2e941477"},
+		{"", "(devel)", "0.0.0-dev"},
+		{"", "", "0.0.0-dev"},
+	} {
+		if got := chooseVersion(c.linked, c.module); got != c.want {
+			t.Errorf("chooseVersion(%q, %q) = %q, want %q", c.linked, c.module, got, c.want)
+		}
 	}
 }
 
